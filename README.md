@@ -1,4 +1,4 @@
-# AE Render Batch Manager (RBM)
+# Sq RenderBatchManager (RBM)
 
 After Effects 2025 (v25) / Windows 専用の CEP パネル拡張。レンダーキューに入れたコンポの
 出力先・ファイル名・コーデック・バージョン番号を、プロジェクトのルールに従って自動で設定します。
@@ -13,7 +13,7 @@ ZXP は自己署名で署名済みなので、PlayerDebugMode の設定は要り
    - 付属スクリプト: `powershell -ExecutionPolicy Bypass -File scripts\install-zxp.ps1 -Zxp <ZXPのパス>`  
      (`%APPDATA%\Adobe\CEP\extensions\com.rbm.renderbatchmanager` に展開。開発用リンクがあれば外す)
    - ZXP インストーラー (aescripts ZXP Installer など) に ZXP をドラッグ
-3. AE を起動し、ウィンドウ > エクステンション (レガシー) > Render Batch Manager
+3. AE を起動し、ウィンドウ > エクステンション (レガシー) > Sq RenderBatchManager
 4. 更新するときは新しい ZXP で 2 をやり直す。設定 (`%APPDATA%\AERenderBatchManager\config.json` と `*.rbm.json`) は残る
 
 開発に戻るときは `npm run build` で開発用リンクを作り直します (インストール済みのフォルダは先に削除)。
@@ -58,7 +58,7 @@ npm run build
 (リンク作成に失敗する場合は Windows の「開発者モード」をオンにするか、`dist\cep` フォルダを
 上記の場所へコピーしてください)
 
-AE を起動し、**ウィンドウ > エクステンション (レガシー) > Render Batch Manager** を開きます。
+AE を起動し、**ウィンドウ > エクステンション (レガシー) > Sq RenderBatchManager** を開きます。
 
 ## 3. 開発 (ホットリロード)
 
@@ -78,7 +78,7 @@ Vite の開発サーバー (http://localhost:3000) が起動し、パネルは�
 `dist/cep/.debug` によって、パネルは **ポート 8860** でデバッグ接続を待ちます。
 
 1. AE でパネルを開いた状態で、Chrome で `http://localhost:8860` を開く
-2. 表示された "Render Batch Manager" をクリックすると DevTools が開く
+2. 表示された "Sq RenderBatchManager" をクリックすると DevTools が開く
 3. Console でエラーを確認、Memory タブでヒープのスナップショットを取得できる
 
 ## コマンド

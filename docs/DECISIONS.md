@@ -106,3 +106,4 @@
 - ZXP は vite-cep-plugin の自己署名で作る。署名済みなので PlayerDebugMode は不要。日本語を含むパスで ZXPSignCmd が見つからないため、vite.config.ts で同梱の bin を PATH の先頭に置く
 - インストールは scripts/install-zxp.ps1 で %APPDATA%\Adobe\CEP\extensions に展開する (管理者権限なし・現在のユーザーのみ)。同じ ID の開発用リンクがあればリンクだけ外す
 - 配布物にも .debug を残し、ポート 8860 でリモートデバッグできるようにする (不具合調査のため)
+- 表示名 (AE のメニュー・パネル名・アプリ名) は「Sq RenderBatchManager」。拡張ID com.rbm.renderbatchmanager と設定フォルダ AERenderBatchManager は変えない (既存の設定とインストールを引き継ぐため)

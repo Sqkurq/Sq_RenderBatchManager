@@ -1,4 +1,4 @@
-﻿# Render Batch Manager を ZXP からインストールする (Windows / 現在のユーザー)
+﻿# Sq RenderBatchManager を ZXP からインストールする (Windows / 現在のユーザー)
 # 使い方: powershell -ExecutionPolicy Bypass -File scripts\install-zxp.ps1 [-Zxp <path>]
 # ZXP は署名済みなので PlayerDebugMode は不要。中身を %APPDATA%\Adobe\CEP\extensions に展開する。
 param(
@@ -37,4 +37,4 @@ $manifest = Join-Path $dest "CSXS\manifest.xml"
 if (-not (Test-Path $manifest)) { throw "展開に失敗しました: $manifest がありません" }
 $ver = ([xml](Get-Content $manifest -Raw -Encoding UTF8)).ExtensionManifest.ExtensionBundleVersion
 Write-Host "インストールしました: $dest (v$ver)"
-Write-Host "AE を再起動し、ウィンドウ > エクステンション (レガシー) > Render Batch Manager を開いてください。"
+Write-Host "AE を再起動し、ウィンドウ > エクステンション (レガシー) > Sq RenderBatchManager を開いてください。"

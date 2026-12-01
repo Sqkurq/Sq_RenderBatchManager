@@ -1,11 +1,11 @@
 import type { CEP_Config } from "vite-cep-plugin";
 import { version } from "./package.json";
 
-// AE Render Batch Manager — CEP 12 / AE 2025 (v25) 以降 / Windows 専用 (DESIGN.md 2章・12章 #13)
+// Sq RenderBatchManager — CEP 12 / AE 2025 (v25) 以降 / Windows 専用 (DESIGN.md 2章・12章 #13)
 const config: CEP_Config = {
   version,
   id: "com.rbm.renderbatchmanager",
-  displayName: "Render Batch Manager",
+  displayName: "Sq RenderBatchManager",
   symlink: "local",
   port: 3000,
   servePort: 5000,
@@ -27,7 +27,7 @@ const config: CEP_Config = {
     {
       mainPath: "./main/index.html",
       name: "main",
-      panelDisplayName: "Render Batch Manager",
+      panelDisplayName: "Sq RenderBatchManager",
       autoVisible: true,
       width: 360,
       height: 560,

@@ -1,6 +1,6 @@
 // UI 文言の辞書 (DESIGN.md 9章: 日本語と英語を辞書で切り替えられるようにしておく。初期は日本語のみ)
 const ja = {
-  appName: "Render Batch Manager",
+  appName: "Sq RenderBatchManager",
   tabQueue: "キュー",
   tabPresets: "プリセット",
   tabSettings: "設定",

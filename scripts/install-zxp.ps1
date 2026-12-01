@@ -2,10 +2,10 @@
 # 使い方: powershell -ExecutionPolicy Bypass -File scripts\install-zxp.ps1 [-Zxp <path>]
 # ZXP は署名済みなので PlayerDebugMode は不要。中身を %APPDATA%\Adobe\CEP\extensions に展開する。
 param(
-  [string]$Zxp = (Join-Path $PSScriptRoot "..\dist\zxp\com.rbm.renderbatchmanager.zxp")
+  [string]$Zxp = (Join-Path $PSScriptRoot "..\dist\zxp\com.sq.renderbatchmanager.zxp")
 )
 $ErrorActionPreference = "Stop"
-$id = "com.rbm.renderbatchmanager"
+$id = "com.sq.renderbatchmanager"
 
 if (-not (Test-Path $Zxp)) { throw "ZXP が見つかりません: $Zxp  (先に npm run zxp を実行してください)" }
 if (Get-Process -Name "AfterFX" -ErrorAction SilentlyContinue) {

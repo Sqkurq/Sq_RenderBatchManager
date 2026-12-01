@@ -323,8 +323,8 @@ export const projectBaseName = (aepPath: string, patterns: string[] = DEFAULT_VE
 export const projectConfigPath = (aepPath: string, patterns?: string[]): string =>
   `${dirOf(aepPath)}\\${projectBaseName(aepPath, patterns)}.rbm.json`;
 
-/** 共通設定ファイルのパス: %APPDATA%\AERenderBatchManager\config.json */
-export const commonConfigPath = (appData: string): string => `${appData}\\AERenderBatchManager\\config.json`;
+/** 共通設定ファイルのパス: %APPDATA%\SqRenderBatchManager\config.json */
+export const commonConfigPath = (appData: string): string => `${appData}\\SqRenderBatchManager\\config.json`;
 
 /** 同じフォルダにある .aep のうち、同じ設定ファイルを使うもの (10章: 設定画面に表示) */
 export const aepsSharingConfig = (aepPath: string, filesInDir: string[], patterns?: string[]): string[] => {

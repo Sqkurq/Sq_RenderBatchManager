@@ -4,7 +4,7 @@
 
 ## P0
 - 雛形は create-bolt-cep (React / AEFT) で生成し、サンプルコード・未使用アセット・Premiere 用ユーティリティを削除した
-- パッケージ名は ae-render-batch-manager、拡張IDは com.rbm.renderbatchmanager、パネルIDは com.rbm.renderbatchmanager.main
+- パッケージ名は sq-renderbatchmanager、拡張IDは com.sq.renderbatchmanager、パネルIDは com.sq.renderbatchmanager.main (最初は com.rbm.renderbatchmanager。インストール前に改名)
 - manifest は RequiredRuntime CSXS 12.0、Host AEFT [25.0,99.9]。パネル既定サイズ 360x560、最小幅 320 (9章の 320px 要件)
 - ExtendScript の戻り値は {ok, data, error, ms} とし、12-2章の性能ログ用に AE 側処理時間 ms を加えた
 - Bolt の evalTS は戻り値を再 JSON 化するため使わず、JSON 文字列をそのまま返す callHost を自作した
@@ -106,4 +106,4 @@
 - ZXP は vite-cep-plugin の自己署名で作る。署名済みなので PlayerDebugMode は不要。日本語を含むパスで ZXPSignCmd が見つからないため、vite.config.ts で同梱の bin を PATH の先頭に置く
 - インストールは scripts/install-zxp.ps1 で %APPDATA%\Adobe\CEP\extensions に展開する (管理者権限なし・現在のユーザーのみ)。同じ ID の開発用リンクがあればリンクだけ外す
 - 配布物にも .debug を残し、ポート 8860 でリモートデバッグできるようにする (不具合調査のため)
-- 表示名 (AE のメニュー・パネル名・アプリ名) は「Sq RenderBatchManager」。拡張ID com.rbm.renderbatchmanager と設定フォルダ AERenderBatchManager は変えない (既存の設定とインストールを引き継ぐため)
+- 表示名は「Sq RenderBatchManager」。インストール前だったので拡張IDを com.sq.renderbatchmanager、共通設定のフォルダを %APPDATA%\SqRenderBatchManager に改名した (DESIGN.md 10章も合わせて変更)

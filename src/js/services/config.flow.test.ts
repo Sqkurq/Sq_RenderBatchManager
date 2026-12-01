@@ -4,7 +4,7 @@ import { MockAdapter } from "../host/MockAdapter";
 import { Controller } from "./controller";
 import { MemoryFileStore } from "./fileStore";
 
-const COMMON = "C:\\Users\\mock\\AppData\\Roaming\\AERenderBatchManager\\config.json";
+const COMMON = "C:\\Users\\mock\\AppData\\Roaming\\SqRenderBatchManager\\config.json";
 
 const setup = async (aep: string | null = "D:\\Works\\CM_A\\ae\\CM_A_v003.aep") => {
   const host = new MockAdapter();

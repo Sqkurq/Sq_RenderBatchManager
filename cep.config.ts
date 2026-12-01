@@ -4,7 +4,7 @@ import { version } from "./package.json";
 // Sq RenderBatchManager — CEP 12 / AE 2025 (v25) 以降 / Windows 専用 (DESIGN.md 2章・12章 #13)
 const config: CEP_Config = {
   version,
-  id: "com.rbm.renderbatchmanager",
+  id: "com.sq.renderbatchmanager",
   displayName: "Sq RenderBatchManager",
   symlink: "local",
   port: 3000,

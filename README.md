@@ -8,13 +8,13 @@ After Effects 2025 (v25) / Windows 専用の CEP パネル拡張。レンダー�
 
 ZXP は自己署名で署名済みなので、PlayerDebugMode の設定は要りません。
 
-1. ZXP を作る (開発する PC で 1 回): `npm install` → `npm run zxp` → `dist\zxp\com.rbm.renderbatchmanager.zxp` ができる
+1. ZXP を作る (開発する PC で 1 回): `npm install` → `npm run zxp` → `dist\zxp\com.sq.renderbatchmanager.zxp` ができる
 2. 使う PC で AE を終了し、次のどちらかでインストールする
    - 付属スクリプト: `powershell -ExecutionPolicy Bypass -File scripts\install-zxp.ps1 -Zxp <ZXPのパス>`  
-     (`%APPDATA%\Adobe\CEP\extensions\com.rbm.renderbatchmanager` に展開。開発用リンクがあれば外す)
+     (`%APPDATA%\Adobe\CEP\extensions\com.sq.renderbatchmanager` に展開。開発用リンクがあれば外す)
    - ZXP インストーラー (aescripts ZXP Installer など) に ZXP をドラッグ
 3. AE を起動し、ウィンドウ > エクステンション (レガシー) > Sq RenderBatchManager
-4. 更新するときは新しい ZXP で 2 をやり直す。設定 (`%APPDATA%\AERenderBatchManager\config.json` と `*.rbm.json`) は残る
+4. 更新するときは新しい ZXP で 2 をやり直す。設定 (`%APPDATA%\SqRenderBatchManager\config.json` と `*.rbm.json`) は残る
 
 開発に戻るときは `npm run build` で開発用リンクを作り直します (インストール済みのフォルダは先に削除)。
 
@@ -54,7 +54,7 @@ npm run build
 ```
 
 `npm run build` は `dist/cep` に拡張を作り、
-`%APPDATA%\Adobe\CEP\extensions\com.rbm.renderbatchmanager` へシンボリックリンクを張ります。
+`%APPDATA%\Adobe\CEP\extensions\com.sq.renderbatchmanager` へシンボリックリンクを張ります。
 (リンク作成に失敗する場合は Windows の「開発者モード」をオンにするか、`dist\cep` フォルダを
 上記の場所へコピーしてください)
 
@@ -106,7 +106,7 @@ src/jsx/          ExtendScript (ES3 へトランスパイル)
 ## トラブルシューティング
 
 - **メニューにパネルが出ない**: PlayerDebugMode が `CSXS.12` に文字列 `1` で入っているか、
-  `%APPDATA%\Adobe\CEP\extensions\com.rbm.renderbatchmanager\CSXS\manifest.xml` があるかを確認
+  `%APPDATA%\Adobe\CEP\extensions\com.sq.renderbatchmanager\CSXS\manifest.xml` があるかを確認
 - **パネルが真っ白**: `npm run dev` を止めたまま dev ビルドのパネルを開いている。`npm run build` を実行
 - **ExtendScript の関数が見つからない**: パネルを Reload。それでも出る場合は `dist/cep/jsx/index.js` があるか確認
 

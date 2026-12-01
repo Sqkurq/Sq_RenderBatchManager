@@ -178,7 +178,7 @@ describe("保存場所", () => {
     expect(projectConfigPath("D:\\Works\\CM_A\\ae\\CM_A_v003.aep")).toBe("D:\\Works\\CM_A\\ae\\CM_A.rbm.json");
     expect(projectConfigPath("D:\\Works\\CM_A\\ae\\CM_A_v004.aep")).toBe("D:\\Works\\CM_A\\ae\\CM_A.rbm.json");
   });
-  it("共通設定", () => expect(commonConfigPath("C:\\Users\\me\\AppData\\Roaming")).toBe("C:\\Users\\me\\AppData\\Roaming\\AERenderBatchManager\\config.json"));
+  it("共通設定", () => expect(commonConfigPath("C:\\Users\\me\\AppData\\Roaming")).toBe("C:\\Users\\me\\AppData\\Roaming\\SqRenderBatchManager\\config.json"));
   it("この設定を使っている .aep", () => {
     expect(aepsSharingConfig("D:\\x\\CM_A_v004.aep", ["CM_A_v003.aep", "CM_A_v004.aep", "CM_B_v001.aep", "CM_A.rbm.json"])).toEqual([
       "CM_A_v003.aep",

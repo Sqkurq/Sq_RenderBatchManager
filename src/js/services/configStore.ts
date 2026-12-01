@@ -1,5 +1,5 @@
 // 設定の 3 層保存 (DESIGN.md 10章)
-//   共通:       %APPDATA%\AERenderBatchManager\config.json
+//   共通:       %APPDATA%\SqRenderBatchManager\config.json
 //   プロジェクト: .aep と同じフォルダの <プロジェクト基本名>.rbm.json
 // 保存は入力が止まってから 0.5 秒後にまとめて行う (12-2章)
 import {

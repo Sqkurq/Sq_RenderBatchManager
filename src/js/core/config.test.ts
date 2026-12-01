@@ -5,6 +5,7 @@ import {
   aepsSharingConfig,
   commonConfigPath,
   diffFromDefaults,
+  diffLayer,
   mergeConfig,
   parseConfigLayer,
   projectBaseName,
@@ -141,6 +142,27 @@ describe("スキーマ移行", () => {
     if (!r.ok) throw new Error(r.error);
     expect(mergeConfig(r.layer).config).toEqual(config);
   });
+});
+
+describe("diffLayer (層ごとの差分保存)", () => {
+  it("下の層と違う項目だけ", () => {
+    const common = mergeConfig({ conflict: "bump" }).config;
+    const edited = { ...common, naming: { ...common.naming, fileName: "{comp}_P" }, autoApply: false };
+    expect(diffLayer(edited, common)).toEqual({ naming: { fileName: "{comp}_P" }, autoApply: false });
+  });
+  it("差分を重ねると元に戻る", () => {
+    const commonLayer = { conflict: "bump" as const, output: { ignoreFolders: ["x"] } };
+    const common = mergeConfig(commonLayer).config;
+    const edited = { ...common, output: { ...common.output, root: "E:\\R" }, presets: [...common.presets, preset("a"), preset("b")] };
+    const projectLayer = diffLayer(edited, common);
+    expect(mergeConfig(commonLayer, projectLayer).config).toEqual(edited);
+  });
+  it("プリセットは変わったもの・増えたものだけ", () => {
+    const common = mergeConfig({ presets: [preset("master"), preset("x")] }).config;
+    const edited = { ...common, presets: [preset("master"), { ...preset("x"), name: "X2" }, preset("y")] };
+    expect(diffLayer(edited, common).presets?.map((p) => p.id)).toEqual(["x", "y"]);
+  });
+  it("同じなら空", () => expect(diffLayer(DEFAULT_CONFIG, DEFAULT_CONFIG)).toEqual({}));
 });
 
 describe("保存場所", () => {

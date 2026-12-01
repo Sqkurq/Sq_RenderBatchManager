@@ -78,15 +78,32 @@ export class ConfigStore {
   }
 
   /** 0.5 秒後にまとめて保存する。同じ間に何度呼んでも最後の 1 回だけ */
-  scheduleSave(target: ConfigSource, config: RbmConfig, aepPath: string | null): void {
+  scheduleSave(target: ConfigSource, layer: ConfigLayer, aepPath: string | null, patterns: string[], onSaved?: () => void): void {
+    this.pendingTarget = target;
     this.pending = async () => {
-      await this.saveNow(target, config, aepPath).catch(() => undefined);
+      try {
+        await this.saveNow(target, layer, aepPath, patterns);
+        onSaved?.();
+      } catch {
+        /* ログ済み */
+      }
     };
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.flush();
     }, SAVE_DEBOUNCE_MS);
+  }
+
+  /** 保存待ちの対象 (なければ null) */
+  pendingTarget: ConfigSource | null = null;
+
+  /** 保存待ちを捨てる */
+  cancel(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.pending = null;
+    this.pendingTarget = null;
   }
 
   async flush(): Promise<void> {
@@ -96,17 +113,19 @@ export class ConfigStore {
     }
     const p = this.pending;
     this.pending = null;
+    this.pendingTarget = null;
     if (p) await p();
   }
 
-  async saveNow(target: ConfigSource, config: RbmConfig, aepPath: string | null): Promise<string> {
+  /** 層 (差分) を保存する */
+  async saveNow(target: ConfigSource, layer: ConfigLayer, aepPath: string | null, patterns: string[] = DEFAULT_VERSION_STRIP_PATTERNS): Promise<string> {
     let path: string;
     if (target === "project") {
       if (!aepPath) throw new Error("プロジェクトが未保存のため、プロジェクト設定は保存できません (保存後に作られます)");
-      path = projectConfigPath(aepPath, config.naming.versionStripPatterns);
+      path = projectConfigPath(aepPath, patterns);
     } else path = this.commonPath();
     try {
-      await this.files.writeText(path, serializeConfig(config));
+      await this.files.writeText(path, serializeConfig(layer));
     } catch (e) {
       this.log.error(`設定を保存できません: ${path} — ${(e as Error).message}`);
       throw e;

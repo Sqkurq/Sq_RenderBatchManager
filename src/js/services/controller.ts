@@ -3,11 +3,12 @@
 import { parseComment, tagDigits, writeTag } from "../core/commentTag";
 import { formatDate, formatVersion } from "../core/tokens";
 import { adjustVersion, bumpAfterRender, planRenderBumps } from "../core/versioning";
-import { DEFAULT_CONFIG } from "../core/config";
+import { DEFAULT_CONFIG, configSchema, diffLayer, mergeConfig, type ConfigLayer } from "../core/config";
+import { setLanguage } from "../main/i18n";
 import { buildItemPlan, matchItemToRule, type PlanEnv, type TemplateInfoCache } from "../core/plan";
 import { diffQueue, itemKey, keyedItems, type ItemState, type ManagedEntry } from "../core/queueDiff";
 import type { ProjectInfo, QueueItemSnapshot, RbmConfig } from "../core/types";
-import type { HostAdapter } from "../host/HostAdapter";
+import type { CompInfo, HostAdapter } from "../host/HostAdapter";
 import { applyToItems, type ApplyOutcome } from "./applier";
 import { ConfigStore, type ConfigSource, type LoadedConfig } from "./configStore";
 import { FolderCache } from "./folderCache";
@@ -42,6 +43,12 @@ export interface ControllerState {
   lastPollMs: number | null;
   /** ポーリングの状態 (性能ログ・画面表示用) */
   pollState: PollState;
+  /** 設定の形式エラー (保存を止めている理由) */
+  configErrors: string[];
+  /** プリセット画面のライブプレビューに使うコンポ */
+  previewComp: CompInfo | null;
+  /** 未保存プロジェクトのダイアログを出す回数 (増えたら表示) */
+  unsavedNotice: number;
 }
 
 export type PollState = "idle" | "active" | "background" | "rendering" | "stopped";
@@ -103,6 +110,9 @@ export class Controller {
       busy: false,
       lastPollMs: null,
       pollState: "idle",
+      configErrors: [],
+      previewComp: null,
+      unsavedNotice: 0,
     };
   }
 
@@ -162,7 +172,8 @@ export class Controller {
     let preset = this.state.selectedPresetId;
     if (!loaded.config.presets.some((p) => p.id === preset)) preset = loaded.config.defaultPreset;
     if (!loaded.config.presets.some((p) => p.id === preset)) preset = loaded.config.presets[0].id;
-    this.set({ loaded, selectedPresetId: preset });
+    setLanguage(loaded.config.language);
+    this.set({ loaded, selectedPresetId: preset, configErrors: [] });
     this.log.info(`設定を読み込みました (${loaded.source === "project" ? "プロジェクト設定: " + loaded.projectPath : "共通設定"})`);
   }
 
@@ -301,9 +312,8 @@ export class Controller {
   }
 
   /** 未保存プロジェクト: 画面側で保存を促すダイアログを出す (5章) */
-  unsavedNotice = 0;
   protected onUnsavedProject(): void {
-    this.unsavedNotice++;
+    this.set({ unsavedNotice: this.state.unsavedNotice + 1 });
     this.log.warn("プロジェクトが未保存のため保留にしました。保存してから適用してください");
   }
 
@@ -517,13 +527,103 @@ export class Controller {
     await this.host.startRender();
   }
 
-  // ---------- 設定 ----------
+  // ---------- 設定 (P5) ----------
 
-  /** 設定を変更して保存する (target: 保存先の層) */
+  /** 保存先の層に書く差分: 共通設定は既定値との差分、プロジェクト設定は共通設定との差分 */
+  private layerFor(target: ConfigSource, config: RbmConfig): ConfigLayer {
+    if (target === "common") return diffLayer(config, DEFAULT_CONFIG);
+    return diffLayer(config, mergeConfig(this.state.loaded.commonLayer).config);
+  }
+
+  /** 形式チェック。不正ならエラーの一覧 */
+  validateConfig(config: RbmConfig): string[] {
+    const r = configSchema.safeParse(config);
+    return r.success ? [] : r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  }
+
+  /** 設定を変更する。入力が止まってから 0.5 秒後に、今の読み込み元の層へ保存する */
   updateConfig(next: RbmConfig, target: ConfigSource = this.state.loaded.source): void {
+    const errors = this.validateConfig(next);
     const loaded: LoadedConfig = { ...this.state.loaded, config: next };
-    this.set({ loaded });
-    this.configStore.scheduleSave(target, next, this.state.project.aepPath);
+    this.set({ loaded, configErrors: errors });
+    if (errors.length) return; // 不正な間は保存しない
+    if (target === "project" && !this.state.project.aepPath) return;
+    const layer = this.layerFor(target, next);
+    // 層 (commonLayer / projectLayer) は実際に保存できたときだけ更新する
+    this.configStore.scheduleSave(target, layer, this.state.project.aepPath, next.naming.versionStripPatterns, () => {
+      const key = target === "common" ? "commonLayer" : "projectLayer";
+      this.set({ loaded: { ...this.state.loaded, [key]: layer } });
+    });
+    setLanguage(next.language);
     this.rebuildRows();
+  }
+
+  /** 「このプロジェクトだけに保存」/「共通設定として保存」 */
+  async saveConfigTo(target: ConfigSource): Promise<void> {
+    const cfg = this.config;
+    const errors = this.validateConfig(cfg);
+    if (errors.length) {
+      this.log.error(`設定に誤りがあるため保存しません: ${errors[0]}`);
+      return;
+    }
+    if (target === "project" && !this.state.project.aepPath) {
+      this.log.warn("プロジェクトが未保存のため、プロジェクト設定は保存できません。保存後にもう一度押してください");
+      return;
+    }
+    // 読み込み元と違う層へ保存するときは、読み込み元への保存待ちを捨てる (共通設定を書き換えずにプロジェクトへ移す)
+    if (this.configStore.pendingTarget && this.configStore.pendingTarget !== target) this.configStore.cancel();
+    else await this.configStore.flush();
+    const layer = this.layerFor(target, cfg);
+    try {
+      const path = await this.configStore.saveNow(target, layer, this.state.project.aepPath, cfg.naming.versionStripPatterns);
+      this.log.info(`設定を保存しました: ${path}`);
+      if (target === "project") {
+        this.set({ loaded: { ...this.state.loaded, source: "project", projectLayer: layer, projectPath: path } });
+        await this.reloadConfig();
+      } else {
+        this.set({ loaded: { ...this.state.loaded, commonLayer: layer } });
+        if (this.state.loaded.projectLayer) this.log.info("このプロジェクトにはプロジェクト設定があるため、そちらが優先されます");
+      }
+    } catch {
+      /* ログ済み */
+    }
+  }
+
+  async exportConfig(path: string): Promise<void> {
+    await this.configStore.exportTo(path, this.config);
+    this.log.info(`設定を書き出しました: ${path}`);
+  }
+
+  /** 設定 JSON を読み込み、今の設定に重ねる (保存先は今の読み込み元) */
+  async importConfig(path: string): Promise<void> {
+    try {
+      const layer = await this.configStore.importFrom(path);
+      const merged = mergeConfig(this.state.loaded.commonLayer, layer);
+      if (merged.errors.length) throw new Error(merged.errors[0]);
+      this.updateConfig(merged.config);
+      this.log.info(`設定を読み込みました: ${path}`);
+    } catch (e) {
+      this.log.error(`設定を読み込めません: ${(e as Error).message}`);
+    }
+  }
+
+  /** プリセットのライブプレビューに使うコンポ: 選択中のコンポ、なければキューの先頭 */
+  async loadPreviewComp(): Promise<void> {
+    try {
+      const c = await this.host.getSelectedComp();
+      if (c) {
+        this.set({ previewComp: c });
+        return;
+      }
+    } catch {
+      /* 取れなければキューの先頭 */
+    }
+    const first = this.current[0];
+    this.set({ previewComp: first ? { ...first, pixelAspect: undefined } : null });
+  }
+
+  async saveLogText(path: string): Promise<void> {
+    await this.files.writeText(path, this.log.toText());
+    this.log.info(`ログを保存しました: ${path}`);
   }
 }

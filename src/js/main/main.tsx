@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { t } from "./i18n";
+import { LogTab } from "./LogTab";
+import { PresetsTab } from "./PresetsTab";
 import { QueueTab } from "./QueueTab";
+import { SettingsTab } from "./SettingsTab";
 import { subscribeTheme } from "./theme";
-import { useController, useControllerState } from "./useController";
+import { useController, useControllerState, useLogEntries } from "./useController";
 import "./main.scss";
 
 type Tab = "queue" | "presets" | "settings" | "log";
@@ -43,14 +46,37 @@ const TopBar = () => {
   );
 };
 
+/** 未保存プロジェクトで適用しようとしたとき (5章「例外処理」) */
+const UnsavedDialog = () => {
+  const st = useControllerState();
+  const [seen, setSeen] = useState(st.unsavedNotice);
+  if (st.unsavedNotice === seen) return null;
+  return (
+    <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="unsaved-title">
+      <div className="dialog">
+        <div className="dialog-heading">
+          <span id="unsaved-title">{t("unsavedTitle")}</span>
+          <button className="mini" onClick={() => setSeen(st.unsavedNotice)} aria-label={t("close")}>
+            ×
+          </button>
+        </div>
+        <p>{t("unsavedBody")}</p>
+        <button className="primary" style={{ width: "100%" }} onClick={() => setSeen(st.unsavedNotice)}>
+          OK
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const App = () => {
-  const c = useController();
   const st = useControllerState();
   const [tab, setTab] = useState<Tab>("queue");
 
   useEffect(() => subscribeTheme(), []);
 
-  const lastLog = c.log.list()[c.log.list().length - 1];
+  const logs = useLogEntries();
+  const lastLog = logs[logs.length - 1];
   return (
     <div className="app">
       <TopBar />
@@ -63,8 +89,11 @@ export const App = () => {
       </div>
       <main className="content">
         {tab === "queue" && <QueueTab />}
-        {tab !== "queue" && <p className="empty">準備中</p>}
+        {tab === "presets" && <PresetsTab />}
+        {tab === "settings" && <SettingsTab />}
+        {tab === "log" && <LogTab />}
       </main>
+      <UnsavedDialog />
       <footer className="statusbar">
         <span className={`status${lastLog?.level === "error" ? " error" : ""}`} title={lastLog?.message ?? ""}>
           {st.hostKind === "mock" ? t("mock") + " — " : ""}

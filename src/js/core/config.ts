@@ -278,6 +278,29 @@ export const diffFromDefaults = (config: RbmConfig): ConfigLayer => {
   return out as ConfigLayer;
 };
 
+/**
+ * 下の層 (base) と違う部分だけを取り出す。オブジェクトは項目ごと、配列は丸ごと、プリセットは id ごとに比べる。
+ * (プリセットは重ねる方式なので、下の層のプリセットを上の層で消すことはできない)
+ * プロジェクト設定は「共通設定との差分」だけを保存し、触っていない項目は共通設定の変更に追従させる。
+ */
+export const diffLayer = (config: RbmConfig, base: RbmConfig): ConfigLayer => {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (k === "schemaVersion") continue;
+    const b = (base as unknown as Record<string, unknown>)[k];
+    if (k === "presets") {
+      // プリセットは id ごとに重ねるので、変わったもの・増えたものだけ
+      const changed = (v as Preset[]).filter((p) => JSON.stringify(p) !== JSON.stringify(base.presets.find((x) => x.id === p.id)));
+      if (changed.length) out.presets = changed;
+    } else if (isPlainObject(v) && isPlainObject(b)) {
+      const sub: Record<string, unknown> = {};
+      for (const [sk, sv] of Object.entries(v)) if (JSON.stringify(sv) !== JSON.stringify(b[sk])) sub[sk] = sv;
+      if (Object.keys(sub).length) out[k] = sub;
+    } else if (JSON.stringify(v) !== JSON.stringify(b)) out[k] = v;
+  }
+  return out as ConfigLayer;
+};
+
 /** 保存用の JSON (schemaVersion 付き) */
 export const serializeConfig = (layer: ConfigLayer | RbmConfig): string =>
   JSON.stringify({ ...layer, schemaVersion: CURRENT_SCHEMA_VERSION }, null, 2);

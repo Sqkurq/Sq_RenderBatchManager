@@ -99,3 +99,26 @@ src/jsx/          ExtendScript (ES3 へトランスパイル)
 
 UI の欧文は Mona Sans (SIL OFL 1.1, `src/js/main/assets/fonts/MonaSans-OFL.txt`) を使用。
 和文は Windows 標準の Yu Gothic UI / Meiryo UI を使います。
+
+## 使い方 (概要)
+
+1. AE の「編集 > テンプレート > 出力モジュール」で、使うコーデックのテンプレートを作る (例: `RBM_ProRes422HQ`、`RBM_PNG_Seq`)
+2. パネルの「プリセット」タブで、OM テンプレート・レンダリング設定・ファイル名テンプレートを選ぶ (1 つのプリセットに複数の出力モジュールを持てる)
+3. コンポをレンダーキューに入れると、自動適用がオンなら出力先・ファイル名・コーデック・バージョンが入る。オフでも「すべてに適用」で同じ処理をする
+4. 書き出しが成功すると、コンポのコメント欄の `[rbm v00]` が `[rbm v01 last=v00@日付]` に進む
+
+- 設定タブの変更は 0.5 秒後に自動保存 (読み込み元へ)。「このプロジェクトだけに保存」で `.aep と同じフォルダの <基本名>.rbm.json` を作る
+- 特定のコンポだけ別のプリセット・名前にするには、コメント欄に `[rbm v00 preset=preview name="{comp}_check_{version}"]` のように書く
+
+## 画面だけをブラウザで確認する (AE なし)
+
+```powershell
+npm run dev
+```
+
+ブラウザで http://localhost:3000/main/index.html を開くと、サンプルのキューを持つモック (MockAdapter) で動く。
+
+## 性能ログ
+
+設定タブ >「動作」>「性能ログ」をオンにすると、ポーリングと適用ごとの AE 側の処理時間 (`$.hiresTimer`) と往復時間がログタブに出る。
+開発者ツールのコンソールでは `rbmPoller.ticks` (ポーリング回数) と `rbmPoller.detailFetches` (詳細取得の回数) も確認できる。

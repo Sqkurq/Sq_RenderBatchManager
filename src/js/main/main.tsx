@@ -4,6 +4,7 @@ import { LogTab } from "./LogTab";
 import { PresetsTab } from "./PresetsTab";
 import { QueueTab } from "./QueueTab";
 import { SettingsTab } from "./SettingsTab";
+import { initialTab, isShowcase } from "./showcase";
 import { subscribeTheme } from "./theme";
 import { useController, useControllerState, useLogEntries } from "./useController";
 import "./main.scss";
@@ -71,7 +72,10 @@ const UnsavedDialog = () => {
 
 export const App = () => {
   const st = useControllerState();
-  const [tab, setTab] = useState<Tab>("queue");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t0 = initialTab();
+    return t0 === "presets" || t0 === "settings" || t0 === "log" ? t0 : "queue";
+  });
 
   useEffect(() => subscribeTheme(), []);
 
@@ -96,7 +100,7 @@ export const App = () => {
       <UnsavedDialog />
       <footer className="statusbar">
         <span className={`status${lastLog?.level === "error" ? " error" : ""}`} title={lastLog?.message ?? ""}>
-          {st.hostKind === "mock" ? t("mock") + " — " : ""}
+          {st.hostKind === "mock" && !isShowcase() ? t("mock") + " — " : ""}
           {lastLog?.message ?? t("appName")}
         </span>
       </footer>

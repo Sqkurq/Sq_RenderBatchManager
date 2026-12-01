@@ -10,6 +10,7 @@ import { Poller, browserPollerEnv } from "../services/poller";
 import "../index.scss";
 import { App } from "./main";
 import { ControllerContext } from "./useController";
+import { isShowcase, runShowcase, ShowcaseFileStore, showcaseMock } from "./showcase";
 
 initBolt();
 
@@ -26,11 +27,18 @@ const demoMock = (): MockAdapter => {
   return m;
 };
 
-const controller = isCEP() ? new Controller(new ExtendScriptAdapter(), new NodeFileStore()) : new Controller(demoMock(), new MemoryFileStore());
+// ブラウザ表示: ?showcase なら紹介用スクリーンショットの場面 (showcase.ts)、それ以外は簡単なサンプル
+const showcase = !isCEP() && isShowcase();
+const browserHost = showcase ? showcaseMock() : demoMock();
+const browserFiles = showcase ? new ShowcaseFileStore() : new MemoryFileStore();
+const controller = isCEP() ? new Controller(new ExtendScriptAdapter(), new NodeFileStore()) : new Controller(browserHost, browserFiles);
 // 開発中に画面から触れるように
 (window as unknown as { rbm: Controller }).rbm = controller;
 const poller = new Poller(controller, browserPollerEnv());
-void controller.start().then(() => poller.start());
+void controller
+  .start()
+  .then(() => (showcase ? runShowcase(controller, browserHost, browserFiles) : undefined))
+  .then(() => poller.start());
 
 // パネルを閉じるとき・再読み込みのときに、タイマーとイベントを必ず解除する (12-2章)
 window.addEventListener("beforeunload", () => {

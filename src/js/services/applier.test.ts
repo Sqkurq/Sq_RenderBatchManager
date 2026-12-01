@@ -165,6 +165,8 @@ describe("applyToItems (すべてに適用)", () => {
     const [o] = await s.apply();
     expect(o.state).toBe("error");
     expect(o.message).toContain("NoSuchTemplate");
+    // F-13: エラーはログにも出す
+    expect(s.log.list().some((e) => e.level === "error" && e.message.includes("T:") && e.message.includes("NoSuchTemplate"))).toBe(true);
   });
 
   it("壊れたタグはエラーで書き換えない", async () => {
@@ -173,6 +175,7 @@ describe("applyToItems (すべてに適用)", () => {
     const [o] = await s.apply();
     expect(o.state).toBe("error");
     expect(s.host.comps[0].comment).toBe("[rbm oops]");
+    expect(s.log.list().some((e) => e.level === "error" && e.message.startsWith("B:"))).toBe(true);
   });
 
   it("存在しないトークンは適用を止める", async () => {

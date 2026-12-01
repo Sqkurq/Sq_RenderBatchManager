@@ -107,3 +107,5 @@
 - インストールは scripts/install-zxp.ps1 で %APPDATA%\Adobe\CEP\extensions に展開する (管理者権限なし・現在のユーザーのみ)。同じ ID の開発用リンクがあればリンクだけ外す
 - 配布物にも .debug を残し、ポート 8860 でリモートデバッグできるようにする (不具合調査のため)
 - 表示名は「Sq RenderBatchManager」。インストール前だったので拡張IDを com.sq.renderbatchmanager、共通設定のフォルダを %APPDATA%\SqRenderBatchManager に改名した (DESIGN.md 10章も合わせて変更)
+- README のスクリーンショットは、ブラウザ表示の ?showcase (架空のプロジェクト SampleCM、ユーザー名 artist) を scripts/screenshots.mjs がヘッドレスの Chrome / Edge で 2 倍解像度で撮る。実在のパスや名前は写さない
+- 適用時のエラー (テンプレート未登録・壊れたタグなど) は、行の状態に加えてログにも出す (F-13)。以前は行にしか出ていなかった

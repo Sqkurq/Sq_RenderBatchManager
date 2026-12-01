@@ -236,12 +236,14 @@ export const applyToItems = async (
   for (const p of prepared) {
     const presetId = p.plan?.preset.id ?? env.selectedPresetId;
     if (!p.plan || p.state === "error") {
+      log.error(`${p.item.compName}: ${p.message ?? "適用できません"}`);
       outcomes.push({ item: p.item, state: "error", version: p.version, presetId, paths: p.item.oms.map((o) => o.path), message: p.message });
       continue;
     }
     const r = results[ri++];
     for (const w of r.warnings) log.warn(`${p.item.compName}: ${w}`);
     if (!r.ok) {
+      log.error(`${p.item.compName}: ${r.error ?? "AE 側で適用に失敗しました"}`);
       outcomes.push({ item: p.item, state: "error", version: p.version, presetId, paths: p.item.oms.map((o) => o.path), message: r.error });
       continue;
     }

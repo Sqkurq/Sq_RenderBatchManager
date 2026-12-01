@@ -29,7 +29,7 @@ export const callHost = <T>(fn: string, ...args: unknown[]): Promise<HostRespons
     const script =
       `(function(){try{var h=typeof $!=='undefined'?$:window;var n=h["${ns}"];` +
       `if(!n||!n.${fn})return '{"ok":false,"data":null,"error":"host function not loaded: ${fn}","ms":0}';` +
-      `return n.${fn}(${argStr});}catch(e){return '{"ok":false,"data":null,"error":"'+String(e).replace(/["\\]/g,' ')+'","ms":0}';}})()`;
+      `return n.${fn}(${argStr});}catch(e){return '{"ok":false,"data":null,"error":"'+String(e).replace(/["\\\\\\n\\r]/g,' ')+'","ms":0}';}})()`;
     csi.evalScript(script, (res: string) => {
       try {
         const parsed = JSON.parse(res) as HostResponse<T>;

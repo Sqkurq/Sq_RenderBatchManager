@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { t } from "./i18n";
 import { LogTab } from "./LogTab";
 import { PresetsTab } from "./PresetsTab";
 import { QueueTab } from "./QueueTab";
 import { SettingsTab } from "./SettingsTab";
 import { initialTab, isShowcase } from "./showcase";
-import { subscribeTheme } from "./theme";
 import { useController, useControllerState, useLogEntries } from "./useController";
 import "./main.scss";
 
@@ -76,8 +75,6 @@ export const App = () => {
     const t0 = initialTab();
     return t0 === "presets" || t0 === "settings" || t0 === "log" ? t0 : "queue";
   });
-
-  useEffect(() => subscribeTheme(), []);
 
   const logs = useLogEntries();
   const lastLog = logs[logs.length - 1];

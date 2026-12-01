@@ -109,3 +109,4 @@
 - 表示名は「Sq RenderBatchManager」。インストール前だったので拡張IDを com.sq.renderbatchmanager、共通設定のフォルダを %APPDATA%\SqRenderBatchManager に改名した (DESIGN.md 10章も合わせて変更)
 - README のスクリーンショットは、ブラウザ表示の ?showcase (架空のプロジェクト SampleCM、ユーザー名 artist) を scripts/screenshots.mjs がヘッドレスの Chrome / Edge で 2 倍解像度で撮る。実在のパスや名前は写さない
 - 適用時のエラー (テンプレート未登録・壊れたタグなど) は、行の状態に加えてログにも出す (F-13)。以前は行にしか出ていなかった
+- 背景色は AE のパネル色に合わせず、Sq Baton と同じ固定の暗色 (#060606) にする (ユーザー指示。DESIGN.md 9章も変更)。theme.ts は削除

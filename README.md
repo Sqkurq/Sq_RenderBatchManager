@@ -4,6 +4,20 @@ After Effects 2025 (v25) / Windows 専用の CEP パネル拡張。レンダー�
 出力先・ファイル名・コーデック・バージョン番号を、プロジェクトのルールに従って自動で設定します。
 仕様は [docs/DESIGN.md](docs/DESIGN.md)、実装中の判断は [docs/DECISIONS.md](docs/DECISIONS.md)。
 
+## ZXP でインストールして使う (開発環境なし)
+
+ZXP は自己署名で署名済みなので、PlayerDebugMode の設定は要りません。
+
+1. ZXP を作る (開発する PC で 1 回): `npm install` → `npm run zxp` → `dist\zxp\com.rbm.renderbatchmanager.zxp` ができる
+2. 使う PC で AE を終了し、次のどちらかでインストールする
+   - 付属スクリプト: `powershell -ExecutionPolicy Bypass -File scripts\install-zxp.ps1 -Zxp <ZXPのパス>`  
+     (`%APPDATA%\Adobe\CEP\extensions\com.rbm.renderbatchmanager` に展開。開発用リンクがあれば外す)
+   - ZXP インストーラー (aescripts ZXP Installer など) に ZXP をドラッグ
+3. AE を起動し、ウィンドウ > エクステンション (レガシー) > Render Batch Manager
+4. 更新するときは新しい ZXP で 2 をやり直す。設定 (`%APPDATA%\AERenderBatchManager\config.json` と `*.rbm.json`) は残る
+
+開発に戻るときは `npm run build` で開発用リンクを作り直します (インストール済みのフォルダは先に削除)。
+
 ## 必要なもの (Windows 10 / 11)
 
 - After Effects 2025 (25.0 以降)
@@ -76,7 +90,8 @@ Vite の開発サーバー (http://localhost:3000) が起動し、パネルは�
 | `npm test` | ユニットテスト (Vitest, AE 不要) |
 | `npm run typecheck` | パネル側と ExtendScript 側の型チェック |
 | `npm run check` | 型チェック + テスト + ビルド |
-| `npm run zxp` | 配布用 ZXP 作成 (P6) |
+| `npm run zxp` | 配布用 ZXP 作成 (dist/zxp, 自己署名) |
+| `npm run install-zxp` | 作った ZXP をこの PC にインストール |
 
 ## フォルダ構成
 

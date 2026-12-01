@@ -21,6 +21,13 @@ const isProduction = process.env.NODE_ENV === "production";
 const isMetaPackage = process.env.ZIP_PACKAGE === "true";
 const isPackage = process.env.ZXP_PACKAGE === "true" || isMetaPackage;
 const isServe = process.env.SERVE_PANEL === "true";
+
+// Windows ではパスに日本語を含むと、vite-cep-plugin が bin を cwd にして呼ぶ ZXPSignCmd が見つからない。
+// 同梱の ZXPSignCmd.exe を PATH の先頭に置いて確実に見つける (DECISIONS P6)
+if (process.env.ZXP_PACKAGE === "true") {
+  const zxpBin = path.join(__dirname, "node_modules", "vite-cep-plugin", "lib", "bin");
+  process.env.PATH = zxpBin + path.delimiter + (process.env.PATH ?? "");
+}
 const action = process.env.BOLT_ACTION;
 
 let input: { [key: string]: string } = {};

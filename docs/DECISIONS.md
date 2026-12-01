@@ -110,3 +110,4 @@
 - README のスクリーンショットは、ブラウザ表示の ?showcase (架空のプロジェクト SampleCM、ユーザー名 artist) を scripts/screenshots.mjs がヘッドレスの Chrome / Edge で 2 倍解像度で撮る。実在のパスや名前は写さない
 - 適用時のエラー (テンプレート未登録・壊れたタグなど) は、行の状態に加えてログにも出す (F-13)。以前は行にしか出ていなかった
 - 背景色は AE のパネル色に合わせず、Sq Baton と同じ固定の暗色 (#060606) にする (ユーザー指示。DESIGN.md 9章も変更)。theme.ts は削除
+- ExtendScript の出力 (jsx/index.js) は ASCII だけにする。AE は BOM なしのファイルを OS の文字コード (日本語版 Windows では Shift-JIS) で読み、UTF-8 の日本語で "Cannot convert" になるため。日本語は \uXXXX に置き換え、scripts/verify-jsx.mjs でビルドのたびに確認する

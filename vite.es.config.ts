@@ -9,6 +9,24 @@ import path from "path";
 
 const GLOBAL_THIS = "thisObj";
 
+/**
+ * 出力を ASCII だけにする (DECISIONS P6)。
+ * ExtendScript の $.evalFile は BOM なしのファイルを OS の文字コード (日本語版 Windows では Shift-JIS) で読むため、
+ * UTF-8 の日本語 (コメント・エラーメッセージ・取り消し名) があると "Cannot convert" で読み込みに失敗する。
+ * 文字列・正規表現・コメントの中の非 ASCII 文字を \uXXXX に置き換える (識別子は ASCII だけなので影響しない)。
+ */
+export const toAscii = (code: string): string =>
+  code.replace(/[^\x00-\x7f]/g, (c) => "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4));
+
+const asciiOnly = () => ({
+  name: "rbm-ascii-only",
+  generateBundle(_: unknown, bundle: Record<string, { type: string; code?: string }>) {
+    for (const f of Object.values(bundle)) {
+      if (f.type === "chunk" && f.code) f.code = toAscii(f.code);
+    }
+  },
+});
+
 export const extendscriptConfig = (
   extendscriptEntry: string,
   outPath: string,
@@ -48,6 +66,7 @@ export const extendscriptConfig = (
         iife: true,
         globalThis: GLOBAL_THIS,
       }),
+      asciiOnly(),
       jsxBin(isPackage ? cepConfig.zxp.jsxBin : cepConfig.build?.jsxBin),
     ],
   };

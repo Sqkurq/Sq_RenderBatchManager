@@ -1,6 +1,8 @@
 // パネルの状態とホスト連携をまとめるクラス。React からは subscribe / getState で使う。
 // AE 側には状態を持たせず、管理状態はすべてここ (パネル側のメモリ) に持つ (DESIGN.md 10章・12-2章 #6)。
-import { parseComment } from "../core/commentTag";
+import { parseComment, tagDigits, writeTag } from "../core/commentTag";
+import { formatDate, formatVersion } from "../core/tokens";
+import { adjustVersion, bumpAfterRender, planRenderBumps } from "../core/versioning";
 import { DEFAULT_CONFIG } from "../core/config";
 import { buildItemPlan, matchItemToRule, type PlanEnv, type TemplateInfoCache } from "../core/plan";
 import { diffQueue, itemKey, keyedItems, type ItemState, type ManagedEntry } from "../core/queueDiff";
@@ -377,7 +379,57 @@ export class Controller {
   }
 
   /** 管理対象のアイテムが完了した (P4 で実装) */
-  protected async onCompleted(_items: QueueItemSnapshot[]): Promise<void> {}
+  /**
+   * 管理対象のアイテムが完了した (7章「バージョンが動くタイミング」2)。
+   * コメント欄の vNNN を +1 し last= を更新する。同じコンポが複数あっても +1 は 1 回だけ。
+   */
+  protected async onCompleted(items: QueueItemSnapshot[]): Promise<void> {
+    const cfg = this.config;
+    const done: { compId: number; version: number; name: string }[] = [];
+    for (const { key, item } of keyedItems(this.current)) {
+      if (!items.includes(item)) continue;
+      const m = this.managed.get(baseKey(key));
+      if (!m) continue;
+      m.bumped = true;
+      m.state = "done";
+      done.push({ compId: item.compId, version: m.version, name: item.compName });
+      this.log.info(`書き出し完了: ${item.compName} (${formatVersion(m.version, cfg.version.format)}) → ${item.oms.map((o) => o.path).join(" , ")}`);
+      for (const o of item.oms) this.files.invalidate(dirOf(o.path));
+    }
+    if (cfg.version.mode !== "comment" || cfg.version.bumpOn !== "renderDone" || !done.length) {
+      this.rebuildRows();
+      return;
+    }
+    const bumps = planRenderBumps(done);
+    const comments = await this.host.getCompComments(bumps.map((b) => b.compId));
+    const digits = tagDigits(cfg.version.format);
+    const date = formatDate(new Date(), "YYYYMMDD");
+    const changes: { compId: number; expected: string; next: string }[] = [];
+    for (const b of bumps) {
+      const name = done.find((d) => d.compId === b.compId)?.name ?? String(b.compId);
+      const cur = comments.find((c) => c.compId === b.compId)?.comment;
+      if (cur === null || cur === undefined) {
+        this.log.warn(`${name}: コンポが見つからないためバージョンを更新できません`);
+        continue;
+      }
+      const parsed = parseComment(cur);
+      if (parsed.kind === "broken") {
+        this.log.warn(`${name}: コメント欄のタグが壊れているためバージョンを更新しません (${parsed.reason})`);
+        continue;
+      }
+      const tag = parsed.kind === "ok" ? parsed.tag : { version: b.version, entries: [] };
+      const next = bumpAfterRender(tag, b.version, date);
+      const w = writeTag(cur, next, digits);
+      if (!w.ok) continue;
+      changes.push({ compId: b.compId, expected: cur, next: w.comment });
+      this.log.version(`${name}: 書き出し成功のためバージョンを ${formatVersion(next.version, cfg.version.format)} にしました (last=${formatVersion(b.version, cfg.version.format)})`);
+    }
+    if (changes.length) {
+      const res = await this.host.setCompComments(changes, "RBM: バージョンを確定");
+      for (const r of res) if (!r.ok) this.log.warn(`コンポ ${r.compId}: コメント欄が変更されていたためバージョンを更新できませんでした`);
+    }
+    await this.refresh();
+  }
 
   // ---------- 選択・プリセット ----------
 
@@ -407,9 +459,45 @@ export class Controller {
     await this.host.revealInExplorer(path);
   }
 
-  /** バージョンの +1 / −1 / 直接入力 (P4 で実装) */
-  async setVersion(_key: string, _op: { delta: number } | { set: number }): Promise<void> {
-    this.log.warn("バージョンの変更はまだ使えません");
+  /**
+   * キュー一覧からのバージョンの +1 / −1 / 直接入力 (7章「パネルからの操作」)。
+   * その場でコメント欄に書き戻し、適用済みのアイテムは新しい番号で出力先を設定し直す。
+   */
+  async setVersion(key: string, op: { delta: number } | { set: number }): Promise<void> {
+    const cfg = this.config;
+    const row = this.state.rows.find((r) => r.key === key);
+    if (!row || this.state.busy || this.state.project.rendering) return;
+    if (cfg.version.mode !== "comment") {
+      this.log.warn("バージョンの手動変更は、管理モードが「コメント欄」のときだけ使えます");
+      return;
+    }
+    this.set({ busy: true });
+    let reapply = false;
+    try {
+      const [c] = await this.host.getCompComments([row.item.compId]);
+      if (!c || c.comment === null) return;
+      const parsed = parseComment(c.comment);
+      if (parsed.kind === "broken") {
+        this.log.error(`${row.item.compName}: コメント欄のタグが壊れているため変更できません (${parsed.reason})`);
+        return;
+      }
+      const tag = parsed.kind === "ok" ? parsed.tag : { version: row.version ?? cfg.version.start, entries: [] };
+      const nextV = adjustVersion(tag.version, op);
+      if (nextV === tag.version && parsed.kind === "ok") return;
+      const w = writeTag(c.comment, { ...tag, version: nextV }, tagDigits(cfg.version.format));
+      if (!w.ok) return;
+      const [r] = await this.host.setCompComments([{ compId: row.item.compId, expected: c.comment, next: w.comment }], "RBM: バージョンを変更");
+      if (!r?.ok) {
+        this.log.warn(`${row.item.compName}: コメント欄が変更されていたため書き戻せませんでした`);
+        return;
+      }
+      this.log.version(`${row.item.compName}: バージョンを ${formatVersion(tag.version, cfg.version.format)} → ${formatVersion(nextV, cfg.version.format)} に変更しました`);
+      reapply = row.managed && row.state !== "done";
+    } finally {
+      this.set({ busy: false });
+    }
+    if (reapply) await this.apply([key]);
+    else await this.refresh();
   }
 
   /** 「レンダリング直前に作る」設定: 出力フォルダを作ってからレンダリングを開始する (5章ルール6) */

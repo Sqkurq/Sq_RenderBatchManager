@@ -23,7 +23,8 @@ const Row = ({ row, selected, presetName, versionFormat }: { row: QueueRow; sele
   const c = useController();
   const st = useControllerState();
   const path = row.paths.join(" , ");
-  const editable = row.state !== "done" && row.item.status !== "RENDERING" && !st.project.rendering && !st.busy;
+  const editable =
+    st.loaded.config.version.mode === "comment" && row.state !== "done" && row.item.status !== "RENDERING" && !st.project.rendering && !st.busy;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const vText = row.version === null ? "v?" : formatVersion(row.version, versionFormat);

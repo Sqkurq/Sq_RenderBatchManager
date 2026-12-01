@@ -1,0 +1,28 @@
+// Sq Baton の panel.css から取り込んだトークンと部品 (出典: Sq Baton/extension/css/panel.css)
+:root {
+  color-scheme: dark;
+  --bg: #060606;
+  --text: #eeeeee;
+  --accent: #f62660;
+  --line: rgba(238, 238, 238, 0.17);
+  --line-strong: rgba(238, 238, 238, 0.35);
+  --muted: rgba(238, 238, 238, 0.58);
+  --hover: rgba(238, 238, 238, 0.065);
+  font: 11px/1.4 "Mona Sans", "Yu Gothic UI", "Meiryo UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+*, *::before, *::after { box-sizing: border-box; border-radius: 0; }
+html, body, #app { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body { min-width: 220px; overflow: hidden; }
+button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); padding: 3px 6px; min-height: 24px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); border-color: var(--line-strong); }
+.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+.topbar { display: flex; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.grow { flex: 1; }
+.content { flex: 1; overflow: auto; padding: 4px 6px; }
+.context-row { display: flex; align-items: center; gap: 5px; min-height: 23px; }
+.caption { flex: 0 0 40px; color: var(--muted); font-size: 10px; }
+.statusbar { border-top: 1px solid var(--line); padding: 3px 6px; }
+.status { font-size: 10px; color: var(--muted); }
+.status.error { color: var(--accent); }

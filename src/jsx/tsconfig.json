@@ -1,0 +1,21 @@
+{
+  // 型チェック専用 (実際の ES3 への変換は vite.es.config.ts の babel が行う)
+  "compilerOptions": {
+    "target": "es5",
+    "noLib": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "module": "esnext",
+    "allowSyntheticDefaultImports": true,
+    "types": [
+      "./global",
+      "../../node_modules/types-for-adobe/shared/global",
+      "../../node_modules/types-for-adobe/AfterEffects/25.4",
+      "../../node_modules/types-for-adobe/shared/PlugPlugExternalObject"
+    ]
+  },
+  "include": ["./**/*"]
+}

@@ -6,6 +6,7 @@ import { isCEP } from "../host/evalHost";
 import { MockAdapter } from "../host/MockAdapter";
 import { Controller } from "../services/controller";
 import { MemoryFileStore, NodeFileStore } from "../services/fileStore";
+import { Poller, browserPollerEnv } from "../services/poller";
 import "../index.scss";
 import { App } from "./main";
 import { ControllerContext } from "./useController";
@@ -28,10 +29,22 @@ const demoMock = (): MockAdapter => {
 const controller = isCEP() ? new Controller(new ExtendScriptAdapter(), new NodeFileStore()) : new Controller(demoMock(), new MemoryFileStore());
 // 開発中に画面から触れるように
 (window as unknown as { rbm: Controller }).rbm = controller;
-void controller.start();
+const poller = new Poller(controller, browserPollerEnv());
+void controller.start().then(() => poller.start());
 
 // パネルを閉じるとき・再読み込みのときに、タイマーとイベントを必ず解除する (12-2章)
-window.addEventListener("beforeunload", () => controller.dispose());
+window.addEventListener("beforeunload", () => {
+  poller.stop();
+  controller.dispose();
+});
+// 開発サーバーのホットリロードで古いタイマーが残らないように
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    poller.stop();
+    controller.dispose();
+  });
+}
+(window as unknown as { rbmPoller: Poller }).rbmPoller = poller;
 
 ReactDOM.createRoot(document.getElementById("app") as HTMLElement).render(
   <React.StrictMode>

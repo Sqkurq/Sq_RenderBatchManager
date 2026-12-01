@@ -12,6 +12,7 @@ import {
   maxVersionFromPaths,
   planRenderBumps,
   resolveConflict,
+  resolveConflictAsync,
   versionFromProjectFile,
   type DecideInput,
 } from "./versioning";
@@ -109,6 +110,13 @@ describe("衝突時の繰り上げ", () => {
   it("overwrite はそのまま", () => expect(resolveConflict("overwrite", 4, exists)).toEqual({ action: "overwrite", version: 4 }));
   it("bump は空いている番号まで", () => expect(resolveConflict("bump", 4, exists)).toEqual({ action: "bump", version: 6 }));
   it("bump で空きがなければ保留", () => expect(resolveConflict("bump", 1, () => true, 3)).toEqual({ action: "hold", version: 1 }));
+  it("非同期版も同じ結果", async () => {
+    const ex = async (v: number) => existing.has(v);
+    expect(await resolveConflictAsync("bump", 4, ex)).toEqual({ action: "bump", version: 6 });
+    expect(await resolveConflictAsync("warn", 4, ex)).toEqual({ action: "hold", version: 4 });
+    expect(await resolveConflictAsync("overwrite", 4, ex)).toEqual({ action: "overwrite", version: 4 });
+    expect(await resolveConflictAsync("warn", 3, ex)).toEqual({ action: "ok", version: 3 });
+  });
 });
 
 describe("同じコンポ複数アイテム", () => {

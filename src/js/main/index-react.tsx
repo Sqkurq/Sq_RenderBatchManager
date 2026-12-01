@@ -1,13 +1,42 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { initBolt } from "../lib/utils/bolt";
+import { ExtendScriptAdapter } from "../host/ExtendScriptAdapter";
+import { isCEP } from "../host/evalHost";
+import { MockAdapter } from "../host/MockAdapter";
+import { Controller } from "../services/controller";
+import { MemoryFileStore, NodeFileStore } from "../services/fileStore";
 import "../index.scss";
 import { App } from "./main";
+import { ControllerContext } from "./useController";
 
 initBolt();
 
+/** AE なしのブラウザ表示用のサンプルキュー */
+const demoMock = (): MockAdapter => {
+  const m = new MockAdapter();
+  const a = m.addComp({ name: "SC01_C010", folders: ["01_Shots", "SC01"], comment: "修正指示の反映済み [rbm v04 last=v03@20261130]" });
+  const b = m.addComp({ name: "SC01_C020", folders: ["01_Shots", "SC01"] });
+  const c = m.addComp({ name: "SC02_C010_長いコンポ名のテスト", folders: ["01_Shots", "SC02", "Final"] });
+  m.addComp({ name: "Title", folders: ["02_Titles"] });
+  m.enqueue(a);
+  m.enqueue(b);
+  m.enqueue(c);
+  return m;
+};
+
+const controller = isCEP() ? new Controller(new ExtendScriptAdapter(), new NodeFileStore()) : new Controller(demoMock(), new MemoryFileStore());
+// 開発中に画面から触れるように
+(window as unknown as { rbm: Controller }).rbm = controller;
+void controller.start();
+
+// パネルを閉じるとき・再読み込みのときに、タイマーとイベントを必ず解除する (12-2章)
+window.addEventListener("beforeunload", () => controller.dispose());
+
 ReactDOM.createRoot(document.getElementById("app") as HTMLElement).render(
   <React.StrictMode>
-    <App />
-  </React.StrictMode>
+    <ControllerContext.Provider value={controller}>
+      <App />
+    </ControllerContext.Provider>
+  </React.StrictMode>,
 );

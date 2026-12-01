@@ -3,13 +3,34 @@
 // 再読み込みしても同じキーへ上書きされるだけなので二重登録にならない (DESIGN.md 12-2章 #6)
 // 注意: `import * as` は __proto__:null のオブジェクトになり ExtendScript で扱いにくいので、名前を明示して登録する
 import { ns } from "../shared/shared";
-import { rbmPing } from "./aeft/queue";
+import {
+  rbmApplyItems,
+  rbmGetFingerprint,
+  rbmGetProjectInfo,
+  rbmGetQueueSnapshot,
+  rbmGetSelectedComp,
+  rbmListTemplates,
+  rbmPing,
+  rbmSetRenderFlags,
+  rbmStartRender,
+} from "./aeft/queue";
+import { rbmGetCompComments, rbmSetCompComments } from "./aeft/comment";
 
 //@ts-ignore
 const host = typeof $ !== "undefined" ? $ : window;
 
 const api = {
   rbmPing: rbmPing,
+  rbmGetProjectInfo: rbmGetProjectInfo,
+  rbmGetFingerprint: rbmGetFingerprint,
+  rbmGetQueueSnapshot: rbmGetQueueSnapshot,
+  rbmListTemplates: rbmListTemplates,
+  rbmApplyItems: rbmApplyItems,
+  rbmSetRenderFlags: rbmSetRenderFlags,
+  rbmGetSelectedComp: rbmGetSelectedComp,
+  rbmStartRender: rbmStartRender,
+  rbmGetCompComments: rbmGetCompComments,
+  rbmSetCompComments: rbmSetCompComments,
 };
 host[ns] = api;
 

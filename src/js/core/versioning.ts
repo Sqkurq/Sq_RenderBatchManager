@@ -111,6 +111,20 @@ export const resolveConflict = (
   return { action: "hold", version };
 };
 
+/** resolveConflict の非同期版 (存在確認がファイルアクセスのとき) */
+export const resolveConflictAsync = async (
+  mode: ConflictMode,
+  version: number,
+  exists: (v: number) => Promise<boolean>,
+  maxTries = 1000,
+): Promise<ConflictResult> => {
+  if (!(await exists(version))) return { action: "ok", version };
+  if (mode === "overwrite") return { action: "overwrite", version };
+  if (mode === "warn") return { action: "hold", version };
+  for (let v = version + 1; v <= version + maxTries; v++) if (!(await exists(v))) return { action: "bump", version: v };
+  return { action: "hold", version };
+};
+
 /** キュー内で同じパスに書き出すアイテム (後から来た方) のキー */
 export const findQueueCollisions = (outputs: { key: string; paths: string[] }[]): Map<string, string> => {
   const seen = new Map<string, string>();

@@ -1,46 +1,73 @@
+import { IconAlertTriangle, IconArrowLeft, IconBolt, IconListDetails, IconRefresh, IconSettings } from "@tabler/icons-react";
 import { useState } from "react";
 import { t } from "./i18n";
 import { LogTab } from "./LogTab";
-import { PresetsTab } from "./PresetsTab";
-import { QueueTab } from "./QueueTab";
-import { SettingsTab } from "./SettingsTab";
+import { QueueView } from "./QueueView";
+import { SettingsView } from "./SettingsView";
 import { initialTab, isShowcase } from "./showcase";
 import { useController, useControllerState, useLogEntries } from "./useController";
 import "./main.scss";
 
-type Tab = "queue" | "presets" | "settings" | "log";
+/** 画面: キュー (メイン)・設定 (歯車)・ログ (下のアイコン) */
+type Screen = "queue" | "settings" | "log";
 
-/** 上部バー (常時表示): プロジェクト名と設定の読み込み元、自動適用スイッチ、プリセット (9章) */
-const TopBar = () => {
+const SCREEN_TITLE: Record<Exclude<Screen, "queue">, string> = { settings: "設定", log: "ログ" };
+
+/** 上部バー: 接続・プロジェクト名・更新・設定。2 行目にプリセットと自動適用 */
+const TopBar = ({ screen, setScreen }: { screen: Screen; setScreen: (s: Screen) => void }) => {
   const c = useController();
   const st = useControllerState();
   const cfg = st.loaded.config;
   const aep = st.project.aepPath;
   const projectName = !st.project.open ? t("noProject") : aep ? aep.split("\\").pop() : t("unsaved");
-  const source = st.loaded.source === "project" ? t("sourceProject") : t("sourceCommon");
+  const source = st.loaded.source === "project" ? "このプロジェクトの設定" : "共通設定";
+  if (screen !== "queue") {
+    return (
+      <nav className="topbar">
+        <div className="bar-row">
+          <button className="icon" onClick={() => setScreen("queue")} title="キューに戻る" aria-label="キューに戻る">
+            <IconArrowLeft size={15} />
+          </button>
+          <span className="bar-title">{SCREEN_TITLE[screen]}</span>
+          <span className="source" title={st.loaded.projectPath ?? c.configStore.commonPath()}>
+            {source}
+          </span>
+        </div>
+      </nav>
+    );
+  }
   return (
     <nav className="topbar">
-      <div className="context-row">
+      <div className="bar-row">
         <span id="connection" className={st.connected ? "live" : ""} title={st.connected ? t("connected") : st.hostError ?? t("disconnected")} />
-        <span className="context-value project" title={aep ?? ""}>
+        <span className="bar-title" title={`${aep ?? ""}
+設定: ${source}`}>
           {projectName}
         </span>
-        <span className="source" title={st.loaded.projectPath ?? c.configStore.commonPath()}>
-          {source}
-        </span>
+        <button className="icon" onClick={() => c.requestRefresh()} disabled={st.busy || !st.connected} title="AE のキューを読み直す" aria-label="更新">
+          <IconRefresh size={15} />
+        </button>
+        <button className="icon" onClick={() => setScreen("settings")} title="設定" aria-label="設定">
+          <IconSettings size={15} />
+        </button>
       </div>
-      <div className="context-row">
-        <label className="switch" title="レンダーキューに入ったアイテムへ自動でルールを適用します">
-          <input type="checkbox" checked={cfg.autoApply} onChange={(e) => c.updateConfig({ ...cfg, autoApply: e.target.checked })} />
-          <span>{t("autoApply")}</span>
-        </label>
-        <select className="grow" value={st.selectedPresetId} onChange={(e) => c.setPreset(e.target.value)} aria-label={t("preset")}>
+      <div className="bar-row">
+        <select className="grow" value={st.selectedPresetId} onChange={(e) => c.setPreset(e.target.value)} aria-label={t("preset")} title="新しく適用するアイテムに使うプリセット">
           {cfg.presets.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
+        <button
+          className={`icon toggle${cfg.autoApply ? " on" : ""}`}
+          onClick={() => c.updateConfig({ ...cfg, autoApply: !cfg.autoApply })}
+          title={cfg.autoApply ? "自動適用: オン (キューで見つけたアイテムに自動で適用)" : "自動適用: オフ"}
+          aria-label="自動適用"
+          aria-pressed={cfg.autoApply}
+        >
+          <IconBolt size={15} />
+        </button>
       </div>
     </nav>
   );
@@ -80,7 +107,10 @@ const ConflictDialog = () => {
     <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
       <div className="dialog">
         <div className="dialog-heading">
-          <span id="conflict-title">⚠ 同名ファイルがあります</span>
+          <span id="conflict-title" className="dialog-title">
+            <IconAlertTriangle size={14} className="sicon warn" />
+            同名ファイルがあります
+          </span>
         </div>
         <p className="muted">次の出力先にはすでにファイルがあります ({p.keys.length} 件)。</p>
         <div className="conflict-files">
@@ -103,36 +133,36 @@ const ConflictDialog = () => {
 
 export const App = () => {
   const st = useControllerState();
-  const [tab, setTab] = useState<Tab>(() => {
+  const [screen, setScreen] = useState<Screen>(() => {
     const t0 = initialTab();
-    return t0 === "presets" || t0 === "settings" || t0 === "log" ? t0 : "queue";
+    return t0 === "settings" || t0 === "presets" || t0 === "advanced" ? "settings" : t0 === "log" ? "log" : "queue";
   });
-
   const logs = useLogEntries();
   const lastLog = logs[logs.length - 1];
+  const status = st.project.rendering ? "レンダリング中 — 終わると自動で更新します" : lastLog?.message ?? t("appName");
   return (
     <div className="app">
-      <TopBar />
-      <div className="tabs" role="tablist">
-        {(["queue", "presets", "settings", "log"] as Tab[]).map((k) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "tab-btn active" : "tab-btn"} onClick={() => setTab(k)}>
-            {t(k === "queue" ? "tabQueue" : k === "presets" ? "tabPresets" : k === "settings" ? "tabSettings" : "tabLog")}
-          </button>
-        ))}
-      </div>
+      <TopBar screen={screen} setScreen={setScreen} />
       <main className="content">
-        {tab === "queue" && <QueueTab />}
-        {tab === "presets" && <PresetsTab />}
-        {tab === "settings" && <SettingsTab />}
-        {tab === "log" && <LogTab />}
+        {screen === "queue" && <QueueView />}
+        {screen === "settings" && <SettingsView />}
+        {screen === "log" && <LogTab />}
       </main>
       <UnsavedDialog />
       <ConflictDialog />
       <footer className="statusbar">
-        <span className={`status${lastLog?.level === "error" ? " error" : ""}`} title={lastLog?.message ?? ""}>
+        <span className={`status${!st.project.rendering && lastLog?.level === "error" ? " error" : ""}${st.project.rendering ? " busy" : ""}`} title={lastLog?.message ?? ""}>
           {st.hostKind === "mock" && !isShowcase() ? t("mock") + " — " : ""}
-          {lastLog?.message ?? t("appName")}
+          {status}
         </span>
+        <button
+          className={`icon sm${screen === "log" ? " on" : ""}`}
+          onClick={() => setScreen(screen === "log" ? "queue" : "log")}
+          title="ログ"
+          aria-label="ログ"
+        >
+          <IconListDetails size={13} />
+        </button>
       </footer>
     </div>
   );

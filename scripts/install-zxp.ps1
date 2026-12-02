@@ -28,6 +28,22 @@ if (Test-Path $dest) {
   }
 }
 
+# ZXP インストーラーは ZXP のファイル名をフォルダ名にすることがある (例: Sq_RenderBatchManager-0.1.1-win)。
+# 同じ拡張IDのフォルダが複数あると AE は片方しか読み込まないので、フォルダ名に関係なく同じ ID のものを外す
+Get-ChildItem $root -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+  $m = Join-Path $_.FullName "CSXS\manifest.xml"
+  if (-not (Test-Path $m)) { return }
+  try { $bid = ([xml](Get-Content $m -Raw -Encoding UTF8)).ExtensionManifest.ExtensionBundleId } catch { return }
+  if ($bid -ne $id) { return }
+  if ($_.LinkType) {
+    Write-Host "同じ ID の開発用リンクを外します: $($_.FullName)"
+    $_.Delete()
+  } else {
+    Write-Host "同じ ID の古いフォルダを削除します: $($_.FullName)"
+    Remove-Item -Recurse -Force $_.FullName -Confirm:$false
+  }
+}
+
 # Expand-Archive は拡張子 .zip しか受け付けないので一時コピーして展開する
 $tmp = Join-Path $env:TEMP "$id-install.zip"
 Copy-Item $Zxp $tmp -Force

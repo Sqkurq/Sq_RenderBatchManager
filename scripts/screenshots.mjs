@@ -112,17 +112,22 @@ try {
 
   mkdirSync(outDir, { recursive: true });
 
-  await open("queue", 560);
+  // キュー: 連番の行の詳細を開いた状態
+  await open("queue", 560, "&open=SC02_C010");
   await shot("queue.png");
 
-  // 2 出力 (F-09) が見えるプリセットを開く
+  // 設定 > 基本
+  await open("settings", 560);
+  await shot("settings-basic.png");
+
+  // 設定 > プリセット: 2 出力 (F-09) が見えるプリセット
   await open("presets", 640, "&preset=review");
   await open("presets", await fullHeight(640), "&preset=review");
   await shot("presets.png");
 
-  // 設定タブは長いので前半と後半の 2 枚
+  // 設定 > 詳細 は長いので前半と後半の 2 枚
   const sh = 1100;
-  await open("settings", sh);
+  await open("advanced", sh);
   await shot("settings-1.png");
   await evaluate("(() => { const s = document.querySelector('.content .scroll'); s.scrollTop = s.scrollHeight; })()");
   await sleep(300);

@@ -482,6 +482,30 @@ export class Controller {
     this.rebuildRows();
   }
 
+  /** 行の出力フォルダを開く */
+  async openFolderOf(key: string): Promise<void> {
+    const row = this.state.rows.find((r) => r.key === key);
+    const path = row?.paths[0] ? dirOf(row.paths[0]) : "";
+    if (!path) {
+      this.log.warn("開く出力フォルダがありません");
+      return;
+    }
+    await this.host.revealInExplorer(path);
+  }
+
+  /** 保留中の同名ファイルの行から、確認ダイアログを出し直す */
+  promptConflict(key: string): void {
+    const row = this.state.rows.find((r) => r.key === key);
+    if (!row || row.state !== "conflict") return;
+    this.set({
+      conflictPrompt: {
+        seq: (this.state.conflictPrompt?.seq ?? 0) + 1,
+        keys: [itemKey(row.item.compId, row.paths)],
+        files: row.paths.map((p) => p.slice(p.lastIndexOf("\\") + 1)),
+      },
+    });
+  }
+
   /** 出力フォルダを開く (選択中の最初のアイテム、なければ出力ルート) */
   async openOutputFolder(): Promise<void> {
     const row = this.state.rows.find((r) => this.state.selection.includes(r.key)) ?? this.state.rows[0];

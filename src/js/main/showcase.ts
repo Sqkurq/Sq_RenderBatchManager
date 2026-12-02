@@ -27,6 +27,9 @@ export const isShowcase = (): boolean => typeof location !== "undefined" && new 
 
 export const initialTab = (): string | null => (typeof location !== "undefined" ? new URLSearchParams(location.search).get("tab") : null);
 
+/** ?open=<コンポ名> で、キューのその行の詳細を開いた状態にする (撮影用) */
+export const initialOpenComp = (): string | null => (typeof location !== "undefined" && isShowcase() ? new URLSearchParams(location.search).get("open") : null);
+
 export const showcaseMock = (): MockAdapter => {
   const m = new MockAdapter();
   m.aepPath = AEP;

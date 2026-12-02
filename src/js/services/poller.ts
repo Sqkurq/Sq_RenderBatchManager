@@ -114,7 +114,7 @@ export class Poller {
   }
 
   private unsubCtrl: (() => void) | null = null;
-  private configSig = () => `${this.ctrl.config.autoApply}:${this.ctrl.config.pollIntervalMs}:${this.ctrl.config.watchMode}`;
+  private configSig = () => `${this.ctrl.config.pollIntervalMs}:${this.ctrl.config.watchMode}`;
   private get manual(): boolean {
     return this.ctrl.config.watchMode !== "poll";
   }
@@ -209,7 +209,6 @@ export class Poller {
       baseMs: cfg.pollIntervalMs,
       prevDelayMs: this.prevDelay,
       hidden: !this.env.isVisible(),
-      autoApply: cfg.autoApply,
       idleMs: this.env.now() - this.lastChangeAt,
       lastCallMs: this.lastCallMs,
       projectOpen: this.ctrl.getState().project.open,
@@ -270,7 +269,8 @@ export class Poller {
       }
       if (!this.manual) this.ctrl.setPollState(this.env.isVisible() ? "active" : "background");
 
-      if (fp.fp === this.lastFp && !renderEnded) return; // 変化なし: 差分処理をしない
+      // 変化なし: 差分処理をしない (ボタン操作の読み直しで見つけた新しいアイテムが残っていれば処理する)
+      if (fp.fp === this.lastFp && !renderEnded && !this.ctrl.hasPendingNew()) return;
       this.lastFp = fp.fp;
       this.lastChangeAt = this.env.now();
       if (!fp.open) return;

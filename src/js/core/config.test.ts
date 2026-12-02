@@ -93,7 +93,7 @@ describe("読み込み", () => {
                     { "name": "fpsCode", "type": "map", "source": "{fps}", "map": { "23.976": "2398" }, "fallback": "{fps:int}" },
                     { "name": "seq", "type": "regex", "source": "{comp}", "pattern": "^(SC\\\\d+)_", "group": 1 },
                     { "name": "shotId", "type": "template", "value": "{seq}-{re:shot}" } ] },
-      "conflict": "warn", "autoApply": true, "pollIntervalMs": 1500, "defaultPreset": "master",
+      "conflict": "warn", "pollIntervalMs": 1500, "defaultPreset": "master",
       "presets": [ { "id": "master", "name": "Master", "renderSettingsTemplate": "最良設定", "renderSettingsOverrides": {},
                      "outputModules": [ { "label": "master", "template": "RBM_ProRes422HQ", "fileName": "" } ] } ]
     }`;
@@ -148,8 +148,8 @@ describe("スキーマ移行", () => {
 describe("diffLayer (層ごとの差分保存)", () => {
   it("下の層と違う項目だけ", () => {
     const common = mergeConfig({ conflict: "bump" }).config;
-    const edited = { ...common, naming: { ...common.naming, fileName: "{comp}_P" }, autoApply: false };
-    expect(diffLayer(edited, common)).toEqual({ naming: { fileName: "{comp}_P" }, autoApply: false });
+    const edited = { ...common, naming: { ...common.naming, fileName: "{comp}_P" }, perfLog: true };
+    expect(diffLayer(edited, common)).toEqual({ naming: { fileName: "{comp}_P" }, perfLog: true });
   });
   it("差分を重ねると元に戻る", () => {
     const commonLayer = { conflict: "bump" as const, output: { ignoreFolders: ["x"] } };

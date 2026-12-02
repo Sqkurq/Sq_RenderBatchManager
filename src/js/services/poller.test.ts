@@ -142,18 +142,6 @@ describe("Poller (一定間隔モード: watchMode = poll)", () => {
     s.poller.stop();
   });
 
-  it("自動適用オフなら検知と一覧表示だけ", async () => {
-    const s = await setup({ autoApply: false });
-    s.poller.start();
-    await s.clock.advance(10);
-    s.host.enqueue(s.host.addComp({ name: "M" }));
-    await s.clock.advance(2000);
-    expect(s.host.items[0].oms[0].path).toBe("");
-    expect(s.ctrl.getState().rows).toHaveLength(1);
-    expect(s.ctrl.getState().rows[0].state).toBe("pending");
-    s.poller.stop();
-  });
-
   it("レンダリング中は書き換えず、詳細も取らない", async () => {
     const s = await setup();
     s.poller.start();
@@ -169,18 +157,16 @@ describe("Poller (一定間隔モード: watchMode = poll)", () => {
     s.poller.stop();
   });
 
-  it("非表示なら 5 秒間隔、自動適用オフなら止まり、表示で再開", async () => {
+  it("非表示なら 5 秒間隔、表示で元に戻る", async () => {
     const s = await setup();
     s.poller.start();
     await s.clock.advance(10);
     s.clock.setVisible(false);
     await s.clock.advance(10);
     expect(s.poller.currentDelay).toBe(5000);
-    s.ctrl.updateConfig({ ...s.ctrl.config, autoApply: false });
-    await s.clock.advance(6000);
-    expect(s.clock.pending).toBe(0);
     s.clock.setVisible(true);
     await s.clock.advance(10);
+    expect(s.poller.currentDelay).toBe(1500);
     expect(s.clock.pending).toBe(1);
     s.poller.stop();
   });

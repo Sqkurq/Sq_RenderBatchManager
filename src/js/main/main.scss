@@ -418,16 +418,135 @@ button.big {
   display: inline-flex;
   color: var(--muted);
 }
+.qrow.checked {
+  background: rgba(246, 38, 96, 0.07);
+}
+.qrow.checked:hover {
+  background: rgba(246, 38, 96, 0.11);
+}
+// チェック (状態アイコンとは別。行の左端)
+input.qcheck {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  min-height: 13px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+}
+input.qcheck:hover {
+  border-color: var(--text);
+}
+input.qcheck:checked,
+input.qcheck:indeterminate {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input.qcheck:checked::after {
+  content: "";
+  width: 6px;
+  height: 3px;
+  border-left: 1.5px solid #fff;
+  border-bottom: 1.5px solid #fff;
+  transform: translateY(-1px) rotate(-45deg);
+}
+input.qcheck:indeterminate::after {
+  content: "";
+  width: 7px;
+  height: 1.5px;
+  background: #fff;
+}
+// 行のバージョン: − 番号 +
+.qver-ctl,
+.qsel-ver {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.qver-ctl.locked .vbtn {
+  visibility: hidden;
+}
+button.vbtn {
+  width: 16px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+button.vbtn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
 .qver {
   flex-shrink: 0;
-  min-width: 26px;
-  text-align: right;
+  min-width: 28px;
+  text-align: center;
   font-family: Consolas, monospace;
   font-size: 10.5px;
   color: rgba(238, 238, 238, 0.8);
 }
+.qver.editable {
+  cursor: text;
+}
+.qver.none {
+  color: var(--line-strong);
+}
+.qver.editable:hover {
+  color: var(--text);
+  text-decoration: underline dashed var(--line-strong);
+  text-underline-offset: 3px;
+}
+.chev {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+.chev.open {
+  transform: rotate(180deg);
+}
+// 一覧の上の帯: すべて選ぶ・選択数・まとめてバージョン
+.qsel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+.qsel-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+}
+.qsel-ver .vinput {
+  width: 40px;
+}
+.qsel-ver button.sm {
+  margin-left: 2px;
+}
+.qdetails-dock {
+  flex-shrink: 0;
+  max-height: 40%;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+}
 .qdetail {
-  padding: 4px 8px 7px 30px;
+  padding: 4px 8px 7px 50px;
   border-bottom: 1px solid rgba(238, 238, 238, 0.09);
   background: rgba(238, 238, 238, 0.03);
   display: flex;
@@ -451,20 +570,30 @@ button.big {
   gap: 4px;
   margin-top: 4px;
 }
-.qd-ver {
-  min-width: 30px;
-  text-align: center;
-  font-family: Consolas, monospace;
-}
-.qd-ver.editable {
-  cursor: text;
-  border-bottom: 1px dashed var(--line-strong);
-}
 .vinput {
-  width: 44px;
-  min-height: 20px !important;
+  width: 36px;
+  min-height: 18px !important;
+  height: 18px;
   padding: 0 3px !important;
   text-align: center;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+}
+// 上部バーの「選択に適用」
+button.apply-sel {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-color: var(--line-strong);
+  white-space: nowrap;
+}
+button.apply-sel:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 // アイコンだけのボタン (モック: 26px 四方・1px の線)

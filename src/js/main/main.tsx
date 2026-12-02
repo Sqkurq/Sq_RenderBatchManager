@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconArrowLeft, IconBolt, IconListDetails, IconRefresh, IconSettings } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft, IconChecks, IconListDetails, IconRefresh, IconSettings } from "@tabler/icons-react";
 import { useState } from "react";
 import { t } from "./i18n";
 import { LogTab } from "./LogTab";
@@ -21,6 +21,7 @@ const TopBar = ({ screen, setScreen }: { screen: Screen; setScreen: (s: Screen) 
   const aep = st.project.aepPath;
   const projectName = !st.project.open ? t("noProject") : aep ? aep.split("\\").pop() : t("unsaved");
   const source = st.loaded.source === "project" ? "このプロジェクトの設定" : "共通設定";
+  const nSel = st.selection.length;
   if (screen !== "queue") {
     return (
       <nav className="topbar">
@@ -52,7 +53,13 @@ const TopBar = ({ screen, setScreen }: { screen: Screen; setScreen: (s: Screen) 
         </button>
       </div>
       <div className="bar-row">
-        <select className="grow" value={st.selectedPresetId} onChange={(e) => c.setPreset(e.target.value)} aria-label={t("preset")} title="新しく適用するアイテムに使うプリセット">
+        <select
+          className="grow"
+          value={st.selectedPresetId}
+          onChange={(e) => c.setPreset(e.target.value)}
+          aria-label={t("preset")}
+          title="適用に使うプリセット。キューに新しく入ったアイテムにも自動でこのプリセットを適用します"
+        >
           {cfg.presets.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -60,13 +67,13 @@ const TopBar = ({ screen, setScreen }: { screen: Screen; setScreen: (s: Screen) 
           ))}
         </select>
         <button
-          className={`icon toggle${cfg.autoApply ? " on" : ""}`}
-          onClick={() => c.updateConfig({ ...cfg, autoApply: !cfg.autoApply })}
-          title={cfg.autoApply ? "自動適用: オン (キューで見つけたアイテムに自動で適用)" : "自動適用: オフ"}
-          aria-label="自動適用"
-          aria-pressed={cfg.autoApply}
+          className="apply-sel"
+          disabled={!nSel || st.busy || st.project.rendering || !st.connected}
+          onClick={() => void c.applySelected()}
+          title={nSel ? `チェックした ${nSel} 件にこのプリセットを適用します` : "キューの行にチェックを入れると、まとめて適用できます"}
         >
-          <IconBolt size={15} />
+          <IconChecks size={14} stroke={1.75} />
+          選択に適用{nSel ? ` (${nSel})` : ""}
         </button>
       </div>
     </nav>

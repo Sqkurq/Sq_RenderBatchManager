@@ -323,9 +323,9 @@ export const SettingsTab = () => {
         </Section>
 
         <Section title="動作">
-          <Field label="自動適用">
-            <Toggle checked={config.autoApply} onChange={(autoApply) => update({ ...config, autoApply })} label="キューに入ったアイテムへ自動で適用" />
-          </Field>
+          <p className="muted" style={{ margin: "0 0 6px" }}>
+            レンダーキューに新しく入ったアイテムには、上部のプルダウンで選んでいるプリセットを自動で適用します。開く前からあったアイテムは書き換えません。
+          </p>
           <Field label="AE の確認">
             <Select
               value={config.watchMode}

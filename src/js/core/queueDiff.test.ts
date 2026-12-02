@@ -84,7 +84,6 @@ describe("nextPollDelay", () => {
     baseMs: 1500,
     prevDelayMs: 1500,
     hidden: false,
-    autoApply: true,
     idleMs: 0,
     lastCallMs: 5,
     projectOpen: true,
@@ -92,7 +91,6 @@ describe("nextPollDelay", () => {
   });
   it("通常は設定の間隔", () => expect(nextPollDelay(base())).toBe(1500));
   it("非表示なら 5 秒", () => expect(nextPollDelay(base({ hidden: true }))).toBe(5000));
-  it("非表示で自動適用オフなら止める", () => expect(nextPollDelay(base({ hidden: true, autoApply: false }))).toBeNull());
   it("1 分変化がなければ 3 秒", () => expect(nextPollDelay(base({ idleMs: 60000 }))).toBe(3000));
   it("200ms を超えたら 2 倍 (上限 5 秒)", () => {
     expect(nextPollDelay(base({ lastCallMs: 250 }))).toBe(3000);

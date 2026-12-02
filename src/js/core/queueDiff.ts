@@ -92,7 +92,6 @@ export interface PollPolicyInput {
   prevDelayMs: number;
   /** パネルが非表示 */
   hidden: boolean;
-  autoApply: boolean;
   /** キューに変化がない時間 */
   idleMs: number;
   /** 前回の呼び出しにかかった時間 (AE 側 + 往復) */
@@ -107,11 +106,11 @@ export const POLL_SLOW_CALL_MS = 200;
 export const POLL_MAX_MS = 5000;
 
 /**
- * 次のポーリングまでの間隔。null なら止める (表示・設定の変化で再開する)。
+ * 次のポーリングまでの間隔 (一定間隔モードのみ)。
+ * 新しく入ったアイテムには常に自動で適用するので、非表示でも止めずに間隔を延ばすだけ。
  * プロジェクトが開いていないときは、開いたことに気付けるよう最長間隔で指紋だけ確認する。
  */
 export const nextPollDelay = (s: PollPolicyInput): number | null => {
-  if (s.hidden && !s.autoApply) return null;
   let d = s.baseMs;
   if (!s.projectOpen) d = POLL_MAX_MS;
   if (s.hidden) d = Math.max(d, POLL_HIDDEN_MS);

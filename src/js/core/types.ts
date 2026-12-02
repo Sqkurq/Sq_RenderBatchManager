@@ -150,7 +150,6 @@ export interface RbmConfig {
   version: VersionSettings;
   naming: NamingSettings;
   conflict: ConflictMode;
-  autoApply: boolean;
   watchMode: WatchMode;
   pollIntervalMs: number;
   defaultPreset: string;

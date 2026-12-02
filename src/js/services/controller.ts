@@ -37,7 +37,10 @@ export interface ControllerState {
   loaded: LoadedConfig;
   selectedPresetId: string;
   rows: QueueRow[];
+  /** チェックした行 (キー)。適用で出力パスが変わってもキーを付け替えて残す */
   selection: string[];
+  /** 詳細を開いている行 (キー) */
+  expanded: string[];
   templates: { om: string[]; rs: string[] };
   busy: boolean;
   lastPollMs: number | null;
@@ -62,6 +65,12 @@ export interface ConflictPrompt {
 }
 
 export type ConflictChoice = "overwrite" | "bump" | "hold";
+
+/** 適用の上書き指定。presetId: プルダウンの代わりに使うプリセット (設定し直しで行のプリセットを保つ) */
+export interface ApplyOpts {
+  conflict?: ConflictMode;
+  presetId?: string;
+}
 
 export type PollState = "idle" | "active" | "background" | "rendering" | "stopped";
 
@@ -103,6 +112,11 @@ export class Controller {
   templateInfo: TemplateInfoCache = loadLS<TemplateInfoCache>(LS_TEMPLATE_INFO, {});
   private disposed = false;
   private lastSnapshotMs = 0;
+  /**
+   * 新しくキューに入り、まだ適用していないアイテム (キー)。どの読み直しで見つけても次の機会に適用する。
+   * キューに無くなったキーは読み直しのたびに外すので増え続けない
+   */
+  private pendingNew = new Set<string>();
 
   constructor(
     readonly host: HostAdapter,
@@ -118,6 +132,7 @@ export class Controller {
       selectedPresetId: loadLS<string>(LS_PRESET, DEFAULT_CONFIG.defaultPreset),
       rows: [],
       selection: [],
+      expanded: [],
       templates: { om: [], rs: [] },
       busy: false,
       lastPollMs: null,
@@ -209,12 +224,54 @@ export class Controller {
     const snap = r.data;
     this.folders.add(snap.folders);
     const items = snap.items.map((raw) => this.folders.toSnapshot(raw, snap.rootId));
-    this.previous = baseline ? null : this.current;
+    const prev = this.current;
+    this.previous = baseline ? null : prev;
     this.current = items;
     this.set({ project: snap.project });
     this.restoreManaged(items);
+    this.trackNewItems(baseline ? null : prev, items);
     this.rebuildRows();
     return items;
+  }
+
+  /** 前回の一覧になかった (RBM のルールにも合わない) アイテムを「新しいアイテム」として覚える */
+  private trackNewItems(prev: QueueItemSnapshot[] | null, items: QueueItemSnapshot[]): void {
+    const keyed = keyedItems(items);
+    const present = new Set(keyed.map((k) => k.key));
+    for (const k of this.pendingNew) if (!present.has(k)) this.pendingNew.delete(k);
+    if (prev === null) return;
+    const diff = diffQueue({ prev, next: items, managed: this.managedByKeyedKey(items), matchesRule: this.isRuleMatch });
+    if (!diff.added.length) return;
+    const added = new Set(diff.added);
+    for (const { key, item } of keyed) if (added.has(item)) this.pendingNew.add(key);
+  }
+
+  /** まだ適用していない新しいアイテムがあるか (ポーラーが指紋に変化がなくても処理するため) */
+  hasPendingNew(): boolean {
+    return this.pendingNew.size > 0;
+  }
+
+  /** 新しく入ったアイテムだけに、プルダウンで選んでいるプリセットを適用する */
+  protected async applyNewItems(): Promise<void> {
+    if (!this.pendingNew.size || this.state.project.rendering || this.state.busy) return;
+    const items = this.current;
+    const target = keyedItems(items)
+      .filter(({ key }) => this.pendingNew.has(key) && !this.managed.has(baseKey(key)))
+      .filter(({ item }) => item.status !== "DONE" && item.status !== "RENDERING")
+      .map(({ item }) => item);
+    this.pendingNew.clear();
+    if (!target.length) return;
+    this.log.info(`新しく追加された ${target.length} 件に「${this.presetName()}」を適用します`);
+    this.set({ busy: true });
+    try {
+      await this.applyItems(target, items);
+    } finally {
+      this.set({ busy: false });
+    }
+  }
+
+  private presetName(): string {
+    return this.config.presets.find((p) => p.id === this.state.selectedPresetId)?.name ?? this.state.selectedPresetId;
   }
 
   /** 再起動後など: 出力パスがルールと一致するアイテムを管理対象として復元する (10章) */
@@ -264,14 +321,34 @@ export class Controller {
       const message = t?.message ?? (parsed.kind === "broken" ? `タグが壊れています: ${parsed.reason}` : plan.errors[0]);
       return { key, item, state, managed: false, version, presetId: plan.preset.id, paths, planned: true, message };
     });
-    const keys = new Set(rows.map((r) => r.key));
-    this.set({ rows, selection: this.state.selection.filter((k) => keys.has(k)) });
+    this.set({ rows, selection: this.remapKeys(this.state.selection, rows), expanded: this.remapKeys(this.state.expanded, rows) });
+  }
+
+  /**
+   * 前の一覧のキーを新しい一覧のキーに付け替える。
+   * キーは出力パスを含むので、適用で出力先が変わるとキーも変わる。同じコンポ・同じキュー番号の行に引き継ぐ
+   */
+  private remapKeys(keys: string[], rows: QueueRow[]): string[] {
+    if (!keys.length) return keys;
+    const now = new Set(rows.map((r) => r.key));
+    const old = new Map(this.state.rows.map((r) => [r.key, r]));
+    const out = new Set<string>();
+    for (const k of keys) {
+      if (now.has(k)) {
+        out.add(k);
+        continue;
+      }
+      const o = old.get(k);
+      const n = o && rows.find((r) => r.item.compId === o.item.compId && r.item.index === o.item.index);
+      if (n) out.add(n.key);
+    }
+    return [...out];
   }
 
   // ---------- 適用 ----------
 
   /** 選択 (keys) またはすべてに適用する (F-02) */
-  async apply(keys?: string[], opts: { conflict?: ConflictMode } = {}): Promise<ApplyOutcome[]> {
+  async apply(keys?: string[], opts: ApplyOpts = {}): Promise<ApplyOutcome[]> {
     if (this.state.busy) return [];
     if (this.state.project.rendering) {
       this.log.warn("レンダリング中は適用できません");
@@ -293,17 +370,32 @@ export class Controller {
       return await this.applyItems(target, items, opts);
     } finally {
       this.set({ busy: false });
+      await this.applyNewItems();
     }
   }
 
+  /** チェックした行に、プルダウンで選んでいるプリセットを適用する */
+  async applySelected(): Promise<ApplyOutcome[]> {
+    const keys = this.state.selection;
+    if (!keys.length) {
+      this.log.warn("適用する行にチェックを入れてください");
+      return [];
+    }
+    return this.apply(keys);
+  }
+
   /** アイテムに適用し、管理状態を更新する */
-  protected async applyItems(target: QueueItemSnapshot[], queue: QueueItemSnapshot[], opts: { conflict?: ConflictMode } = {}): Promise<ApplyOutcome[]> {
+  protected async applyItems(target: QueueItemSnapshot[], queue: QueueItemSnapshot[], opts: ApplyOpts = {}): Promise<ApplyOutcome[]> {
     const before = new Map(keyedItems(queue).map(({ key, item }) => [item, key]));
     const outcomes = await applyToItems(target, {
       host: this.host,
       files: this.files,
       log: this.log,
-      env: opts.conflict ? { ...this.env(), config: { ...this.config, conflict: opts.conflict } } : this.env(),
+      env: {
+        ...this.env(),
+        ...(opts.conflict ? { config: { ...this.config, conflict: opts.conflict } } : {}),
+        ...(opts.presetId ? { selectedPresetId: opts.presetId } : {}),
+      },
       queue,
       onTiming: (label, hostMs, rt) => this.perf(label, hostMs, rt),
     });
@@ -312,6 +404,7 @@ export class Controller {
       const oldKey = before.get(o.item) ?? before.get(target.find((t) => t.compId === o.item.compId && t.index === o.item.index)!) ?? "";
       this.managed.delete(baseKey(oldKey));
       this.transient.delete(oldKey);
+      this.pendingNew.delete(oldKey);
       if (o.state === "applied" || o.state === "conflict") {
         const k = itemKey(o.item.compId, o.paths);
         this.managed.set(k, { key: k, compId: o.item.compId, outputPaths: o.paths, version: o.version, state: o.state, presetId: o.presetId, message: o.message });
@@ -361,7 +454,8 @@ export class Controller {
     this.managed.clear();
     this.transient.clear();
     this.folders.clear();
-    this.set({ project: { aepPath, open, rendering: false }, selection: [] });
+    this.pendingNew.clear();
+    this.set({ project: { aepPath, open, rendering: false }, selection: [], expanded: [] });
     this.log.info(`プロジェクトが切り替わりました: ${aepPath ?? (open ? "未保存" : "なし")}`);
     await this.reloadConfig();
     if (open) {
@@ -388,17 +482,9 @@ export class Controller {
     for (const k of diff.removedKeys) this.managed.delete(baseKey(k));
     if (diff.removedKeys.length) this.log.info(`キューから ${diff.removedKeys.length} 件のアイテムが外れました`);
     if (diff.completed.length) await this.onCompleted(diff.completed.map((c) => c.item));
-    if (diff.added.length) {
-      this.log.info(`新しいアイテムを ${diff.added.length} 件検知しました`);
-      if (this.config.autoApply && !this.state.project.rendering) {
-        this.set({ busy: true });
-        try {
-          await this.applyItems(diff.added, items);
-        } finally {
-          this.set({ busy: false });
-        }
-      } else this.rebuildRows();
-    }
+    if (diff.added.length) this.log.info(`新しいアイテムを ${diff.added.length} 件検知しました`);
+    // 新しく入ったアイテムだけに適用する (この読み直しより前に見つけていた分も含む)
+    await this.applyNewItems();
   }
 
   /** keyedItems のキー (#n 付き) で引ける管理状態 */
@@ -470,6 +556,27 @@ export class Controller {
   setSelection(keys: string[]): void {
     this.set({ selection: keys });
   }
+  /** すべての行をチェック / すべて外す */
+  selectAll(on: boolean): void {
+    this.set({ selection: on ? this.state.rows.map((r) => r.key) : [] });
+  }
+  /** from から to までの行をまとめてチェックする (Shift + クリック) */
+  selectRange(fromKey: string, toKey: string): void {
+    const keys = this.state.rows.map((r) => r.key);
+    const a = keys.indexOf(fromKey);
+    const b = keys.indexOf(toKey);
+    if (a < 0 || b < 0) return this.toggleSelection(toKey);
+    const s = new Set(this.state.selection);
+    for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) s.add(k);
+    this.set({ selection: [...s] });
+  }
+  /** 行の詳細を開く / 閉じる (複数開ける) */
+  toggleExpanded(key: string): void {
+    const s = new Set(this.state.expanded);
+    if (s.has(key)) s.delete(key);
+    else s.add(key);
+    this.set({ expanded: [...s] });
+  }
   toggleSelection(key: string): void {
     const s = new Set(this.state.selection);
     if (s.has(key)) s.delete(key);
@@ -522,40 +629,71 @@ export class Controller {
    * その場でコメント欄に書き戻し、適用済みのアイテムは新しい番号で出力先を設定し直す。
    */
   async setVersion(key: string, op: { delta: number } | { set: number }): Promise<void> {
+    await this.setVersions([key], op);
+  }
+
+  /**
+   * 複数の行のバージョンをまとめて変える (チェックした行を V02 に揃える など)。
+   * バージョンはコンポごと (コメント欄) なので、同じコンポの行は 1 回だけ書き、
+   * そのコンポの適用済みの行はすべて新しい番号で設定し直す。取り消しは 1 回にまとめる
+   */
+  async setVersions(keys: string[], op: { delta: number } | { set: number }): Promise<void> {
     const cfg = this.config;
-    const row = this.state.rows.find((r) => r.key === key);
-    if (!row || this.state.busy || this.state.project.rendering) return;
+    if (this.state.busy || this.state.project.rendering) return;
     if (cfg.version.mode !== "comment") {
       this.log.warn("バージョンの手動変更は、管理モードが「コメント欄」のときだけ使えます");
       return;
     }
+    const rows = this.state.rows.filter((r) => keys.includes(r.key) && r.state !== "done" && r.item.status !== "RENDERING");
+    if (!rows.length) return;
+    const byComp = new Map<number, QueueRow>();
+    for (const r of rows) if (!byComp.has(r.item.compId)) byComp.set(r.item.compId, r);
     this.set({ busy: true });
-    let reapply = false;
+    /** 設定し直す行。行ごとのプリセットを保つため、プリセット別に分ける */
+    const reapply = new Map<string, string[]>();
     try {
-      const [c] = await this.host.getCompComments([row.item.compId]);
-      if (!c || c.comment === null) return;
-      const parsed = parseComment(c.comment);
-      if (parsed.kind === "broken") {
-        this.log.error(`${row.item.compName}: コメント欄のタグが壊れているため変更できません (${parsed.reason})`);
-        return;
+      const comments = await this.host.getCompComments([...byComp.keys()]);
+      const changes: { compId: number; expected: string; next: string }[] = [];
+      const notes = new Map<number, string>();
+      for (const [compId, row] of byComp) {
+        const c = comments.find((x) => x.compId === compId);
+        if (!c || c.comment === null) continue;
+        const parsed = parseComment(c.comment);
+        if (parsed.kind === "broken") {
+          this.log.error(`${row.item.compName}: コメント欄のタグが壊れているため変更できません (${parsed.reason})`);
+          continue;
+        }
+        const tag = parsed.kind === "ok" ? parsed.tag : { version: row.version ?? cfg.version.start, entries: [] };
+        const nextV = adjustVersion(tag.version, op);
+        if (nextV === tag.version && parsed.kind === "ok") continue;
+        const w = writeTag(c.comment, { ...tag, version: nextV }, tagDigits(cfg.version.format));
+        if (!w.ok) continue;
+        changes.push({ compId, expected: c.comment, next: w.comment });
+        notes.set(compId, `${row.item.compName}: バージョンを ${formatVersion(tag.version, cfg.version.format)} → ${formatVersion(nextV, cfg.version.format)} に変更しました`);
       }
-      const tag = parsed.kind === "ok" ? parsed.tag : { version: row.version ?? cfg.version.start, entries: [] };
-      const nextV = adjustVersion(tag.version, op);
-      if (nextV === tag.version && parsed.kind === "ok") return;
-      const w = writeTag(c.comment, { ...tag, version: nextV }, tagDigits(cfg.version.format));
-      if (!w.ok) return;
-      const [r] = await this.host.setCompComments([{ compId: row.item.compId, expected: c.comment, next: w.comment }], "RBM: バージョンを変更");
-      if (!r?.ok) {
-        this.log.warn(`${row.item.compName}: コメント欄が変更されていたため書き戻せませんでした`);
-        return;
+      if (!changes.length) return;
+      const res = await this.host.setCompComments(changes, changes.length > 1 ? "RBM: バージョンをまとめて変更" : "RBM: バージョンを変更");
+      for (const r of res) {
+        const name = byComp.get(r.compId)?.item.compName ?? String(r.compId);
+        if (!r.ok) {
+          this.log.warn(`${name}: コメント欄が変更されていたため書き戻せませんでした`);
+          continue;
+        }
+        this.log.version(notes.get(r.compId) ?? name);
+        for (const x of this.state.rows) {
+          if (x.item.compId !== r.compId || !x.managed || x.state === "done" || x.item.status === "RENDERING") continue;
+          reapply.set(x.presetId, [...(reapply.get(x.presetId) ?? []), x.key]);
+        }
       }
-      this.log.version(`${row.item.compName}: バージョンを ${formatVersion(tag.version, cfg.version.format)} → ${formatVersion(nextV, cfg.version.format)} に変更しました`);
-      reapply = row.managed && row.state !== "done";
     } finally {
       this.set({ busy: false });
     }
-    if (reapply) await this.apply([key]);
-    else await this.refresh();
+    if (reapply.size) {
+      for (const [presetId, ks] of reapply) await this.apply(ks, { presetId });
+    } else {
+      await this.refresh();
+      await this.applyNewItems();
+    }
   }
 
   /**

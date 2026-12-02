@@ -404,7 +404,6 @@ D:\Works\CM_A\ae\
     ]
   },
   "conflict": "warn",
-  "autoApply": true,
   "pollIntervalMs": 1500,
   "defaultPreset": "master",
   "presets": [

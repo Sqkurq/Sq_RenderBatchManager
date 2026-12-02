@@ -65,9 +65,6 @@ const BasicSettings = () => {
       </Section>
 
       <Section title="動作">
-        <Field label="自動適用">
-          <Toggle checked={config.autoApply} onChange={(autoApply) => update({ ...config, autoApply })} label="キューで見つけたアイテムに自動で適用" />
-        </Field>
         <Field label="同名ファイル">
           <Select
             value={config.conflict}

@@ -1,5 +1,7 @@
 # Sq RenderBatchManager (RBM)
 
+[![AI Slop](https://narusenia.github.io/ai-slop-badge/badges/ai-slop.svg)](https://narusenia.github.io/ai-slop-badge/)
+
 After Effects 2025 (v25) / Windows 専用の CEP パネル拡張。レンダーキューに入れたコンポの
 出力先・ファイル名・コーデック・バージョン番号を、プロジェクトのルールに従って自動で設定します。
 仕様は [docs/DESIGN.md](docs/DESIGN.md)、実装中の判断は [docs/DECISIONS.md](docs/DECISIONS.md)。

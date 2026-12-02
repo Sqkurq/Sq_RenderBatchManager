@@ -35,6 +35,7 @@ const controller = isCEP() ? new Controller(new ExtendScriptAdapter(), new NodeF
 // 開発中に画面から触れるように
 (window as unknown as { rbm: Controller }).rbm = controller;
 const poller = new Poller(controller, browserPollerEnv());
+controller.refreshHandler = () => poller.refreshNow();
 void controller
   .start()
   .then(() => (showcase ? runShowcase(controller, browserHost, browserFiles) : undefined))

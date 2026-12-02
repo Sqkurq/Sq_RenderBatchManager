@@ -69,6 +69,38 @@ const UnsavedDialog = () => {
   );
 };
 
+/** 同名ファイルの確認 (設定「同名ファイル」= 確認する) */
+const ConflictDialog = () => {
+  const c = useController();
+  const st = useControllerState();
+  const p = st.conflictPrompt;
+  if (!p) return null;
+  const shown = p.files.slice(0, 4);
+  return (
+    <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+      <div className="dialog">
+        <div className="dialog-heading">
+          <span id="conflict-title">⚠ 同名ファイルがあります</span>
+        </div>
+        <p className="muted">次の出力先にはすでにファイルがあります ({p.keys.length} 件)。</p>
+        <div className="conflict-files">
+          {shown.map((f) => (
+            <div key={f}>{f}</div>
+          ))}
+          {p.files.length > shown.length && <div className="muted">ほか {p.files.length - shown.length} 件</div>}
+        </div>
+        <div className="dialog-actions">
+          <button className="primary" onClick={() => void c.resolveConflicts("overwrite")} title="レンダリング対象に戻します。AE でレンダリングすると上書きされます">
+            上書きしてレンダリング
+          </button>
+          <button onClick={() => void c.resolveConflicts("bump")}>番号を上げる</button>
+          <button onClick={() => void c.resolveConflicts("hold")}>保留</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const App = () => {
   const st = useControllerState();
   const [tab, setTab] = useState<Tab>(() => {
@@ -95,6 +127,7 @@ export const App = () => {
         {tab === "log" && <LogTab />}
       </main>
       <UnsavedDialog />
+      <ConflictDialog />
       <footer className="statusbar">
         <span className={`status${lastLog?.level === "error" ? " error" : ""}`} title={lastLog?.message ?? ""}>
           {st.hostKind === "mock" && !isShowcase() ? t("mock") + " — " : ""}

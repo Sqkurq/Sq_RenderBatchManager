@@ -106,7 +106,7 @@ export const resolveConflict = (
 ): ConflictResult => {
   if (!exists(version)) return { action: "ok", version };
   if (mode === "overwrite") return { action: "overwrite", version };
-  if (mode === "warn") return { action: "hold", version };
+  if (mode === "warn" || mode === "ask") return { action: "hold", version };
   for (let v = version + 1; v <= version + maxTries; v++) if (!exists(v)) return { action: "bump", version: v };
   return { action: "hold", version };
 };
@@ -120,7 +120,7 @@ export const resolveConflictAsync = async (
 ): Promise<ConflictResult> => {
   if (!(await exists(version))) return { action: "ok", version };
   if (mode === "overwrite") return { action: "overwrite", version };
-  if (mode === "warn") return { action: "hold", version };
+  if (mode === "warn" || mode === "ask") return { action: "hold", version };
   for (let v = version + 1; v <= version + maxTries; v++) if (!(await exists(v))) return { action: "bump", version: v };
   return { action: "hold", version };
 };

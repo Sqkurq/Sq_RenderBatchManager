@@ -252,8 +252,9 @@ export const applyToItems = async (
     let state: ItemState = p.state ?? "applied";
     let message = p.message;
 
-    // フォルダ作成 (5章ルール6)
-    if (cfg.output.createFolders === "onApply") {
+    // フォルダ作成 (5章ルール6)。レンダリングは AE のボタンで行うので、常に適用時に作る
+    // (旧設定 createFolders = beforeRender も適用時に作る)
+    {
       for (const path of paths) {
         try {
           await files.mkdirp(dirOf(path));

@@ -7,8 +7,8 @@ import { DEFAULT_CONFIG, configSchema, diffLayer, mergeConfig, type ConfigLayer 
 import { setLanguage } from "../main/i18n";
 import { buildItemPlan, matchItemToRule, type PlanEnv, type TemplateInfoCache } from "../core/plan";
 import { diffQueue, itemKey, keyedItems, type ItemState, type ManagedEntry } from "../core/queueDiff";
-import type { ProjectInfo, QueueItemSnapshot, RbmConfig } from "../core/types";
-import type { CompInfo, HostAdapter } from "../host/HostAdapter";
+import type { ConflictMode, ProjectInfo, QueueItemSnapshot, RbmConfig } from "../core/types";
+import type { CompInfo, HostAdapter, RenderFlagChange } from "../host/HostAdapter";
 import { applyToItems, type ApplyOutcome } from "./applier";
 import { ConfigStore, type ConfigSource, type LoadedConfig } from "./configStore";
 import { FolderCache } from "./folderCache";
@@ -49,7 +49,19 @@ export interface ControllerState {
   previewComp: CompInfo | null;
   /** 未保存プロジェクトのダイアログを出す回数 (増えたら表示) */
   unsavedNotice: number;
+  /** 同名ファイルの確認 (conflict = ask)。seq が増えたらダイアログを出す */
+  conflictPrompt: ConflictPrompt | null;
 }
+
+export interface ConflictPrompt {
+  seq: number;
+  /** 管理キー (コンポID + 出力パス) */
+  keys: string[];
+  /** 既にあるファイル (表示用) */
+  files: string[];
+}
+
+export type ConflictChoice = "overwrite" | "bump" | "hold";
 
 export type PollState = "idle" | "active" | "background" | "rendering" | "stopped";
 
@@ -113,6 +125,7 @@ export class Controller {
       configErrors: [],
       previewComp: null,
       unsavedNotice: 0,
+      conflictPrompt: null,
     };
   }
 
@@ -258,7 +271,7 @@ export class Controller {
   // ---------- 適用 ----------
 
   /** 選択 (keys) またはすべてに適用する (F-02) */
-  async apply(keys?: string[]): Promise<ApplyOutcome[]> {
+  async apply(keys?: string[], opts: { conflict?: ConflictMode } = {}): Promise<ApplyOutcome[]> {
     if (this.state.busy) return [];
     if (this.state.project.rendering) {
       this.log.warn("レンダリング中は適用できません");
@@ -277,20 +290,20 @@ export class Controller {
         this.log.info("適用するアイテムがありません");
         return [];
       }
-      return await this.applyItems(target, items);
+      return await this.applyItems(target, items, opts);
     } finally {
       this.set({ busy: false });
     }
   }
 
   /** アイテムに適用し、管理状態を更新する */
-  protected async applyItems(target: QueueItemSnapshot[], queue: QueueItemSnapshot[]): Promise<ApplyOutcome[]> {
+  protected async applyItems(target: QueueItemSnapshot[], queue: QueueItemSnapshot[], opts: { conflict?: ConflictMode } = {}): Promise<ApplyOutcome[]> {
     const before = new Map(keyedItems(queue).map(({ key, item }) => [item, key]));
     const outcomes = await applyToItems(target, {
       host: this.host,
       files: this.files,
       log: this.log,
-      env: this.env(),
+      env: opts.conflict ? { ...this.env(), config: { ...this.config, conflict: opts.conflict } } : this.env(),
       queue,
       onTiming: (label, hostMs, rt) => this.perf(label, hostMs, rt),
     });
@@ -307,6 +320,17 @@ export class Controller {
       }
     }
     if (outcomes.some((o) => o.state === "hold" && o.message?.includes("未保存"))) this.onUnsavedProject();
+    // 同名ファイル: 「確認する」設定ならダイアログで選んでもらう
+    const conflicts = outcomes.filter((o) => o.state === "conflict");
+    if (conflicts.length && (opts.conflict ?? this.config.conflict) === "ask") {
+      this.set({
+        conflictPrompt: {
+          seq: (this.state.conflictPrompt?.seq ?? 0) + 1,
+          keys: conflicts.map((o) => itemKey(o.item.compId, o.paths)),
+          files: conflicts.flatMap((o) => o.paths.map((p) => p.slice(p.lastIndexOf("\\") + 1))),
+        },
+      });
+    }
     await this.refresh();
     return outcomes;
   }
@@ -510,21 +534,84 @@ export class Controller {
     else await this.refresh();
   }
 
-  /** 「レンダリング直前に作る」設定: 出力フォルダを作ってからレンダリングを開始する (5章ルール6) */
-  async startRender(): Promise<void> {
-    const items = await this.refresh();
-    const dirs = new Set<string>();
-    for (const it of items) if (it.render && it.status === "QUEUED") for (const o of it.oms) if (o.path) dirs.add(dirOf(o.path));
-    for (const d of dirs) {
-      try {
-        await this.files.mkdirp(d);
-      } catch (e) {
-        this.log.error(`出力フォルダを作れません (書き込み権限を確認してください): ${d} — ${(e as Error).message}`);
-        return;
-      }
+  /**
+   * 同名ファイルの確認ダイアログの答え。
+   * overwrite: レンダリング対象に戻す (AE のレンダリングでそのまま上書きされる)
+   * bump: 空いている番号まで上げて設定し直す / hold: 保留のまま
+   */
+  async resolveConflicts(choice: ConflictChoice): Promise<void> {
+    const prompt = this.state.conflictPrompt;
+    this.set({ conflictPrompt: null });
+    if (!prompt || choice === "hold") {
+      if (prompt) this.log.info(`同名ファイルの ${prompt.keys.length} 件は保留のままにしました`);
+      return;
     }
-    this.log.info(`出力フォルダを ${dirs.size} 個用意してレンダリングを開始します`);
-    await this.host.startRender();
+    if (this.state.project.rendering) {
+      this.log.warn("レンダリング中は変更できません");
+      return;
+    }
+    if (choice === "bump") {
+      const outs = await this.apply(prompt.keys, { conflict: "bump" });
+      // 保留でレンダリング対象から外していたので戻す
+      const back = outs.filter((o) => o.state === "applied");
+      if (back.length) {
+        await this.host.setRenderFlags(back.map((o) => ({ index: o.item.index, compId: o.item.compId, expectPaths: o.paths, render: true })));
+        await this.refresh();
+      }
+      return;
+    }
+    const items = await this.refresh();
+    const changes: RenderFlagChange[] = [];
+    for (const { key, item } of keyedItems(items)) {
+      const m = this.managed.get(baseKey(key));
+      if (!m || !prompt.keys.includes(m.key)) continue;
+      changes.push({ index: item.index, compId: item.compId, expectPaths: m.outputPaths, render: true });
+    }
+    const ok = changes.length ? await this.host.setRenderFlags(changes) : [];
+    changes.forEach((c, i) => {
+      const m = [...this.managed.values()].find((x) => x.compId === c.compId && x.outputPaths.join(";") === c.expectPaths.join(";"));
+      if (!m) return;
+      if (ok[i]) {
+        m.state = "applied";
+        m.message = "同名ファイルに上書きします";
+        this.log.warn(`${c.expectPaths.map((p) => p.slice(p.lastIndexOf("\\") + 1)).join(" , ")} を上書きします (AE でレンダリングすると置き換わります)`);
+      } else this.log.warn("キューが変わっていたため、上書きの設定ができませんでした。もう一度適用してください");
+    });
+    await this.refresh();
+  }
+
+  /** 更新ボタン: ポーラーに 1 回読ませる (index-react で設定する)。なければ直接読む */
+  refreshHandler: (() => void) | null = null;
+  requestRefresh(): void {
+    if (this.refreshHandler) this.refreshHandler();
+    else void this.onQueueChanged();
+  }
+
+  /** プロジェクトパネルで選んだコンポをレンダーキューに入れ、そのまま設定する (ワンボタン) */
+  async addSelected(): Promise<void> {
+    if (this.state.busy) return;
+    if (this.state.project.rendering) {
+      this.log.warn("レンダリング中は追加できません");
+      return;
+    }
+    let added: { index: number; compId: number; name: string }[] = [];
+    try {
+      added = await this.host.addSelectedComps();
+    } catch (e) {
+      this.log.error(`キューに追加できませんでした: ${(e as Error).message}`);
+      return;
+    }
+    if (!added.length) {
+      this.log.warn("プロジェクトパネルでコンポを選んでから押してください");
+      return;
+    }
+    this.log.info(`${added.map((a) => a.name).join(", ")} をレンダーキューに追加しました`);
+    const items = await this.refresh();
+    const idx = new Set(added.map((a) => a.index));
+    const keys = keyedItems(items)
+      .filter(({ item }) => idx.has(item.index))
+      .map(({ key }) => key);
+    await this.apply(keys);
   }
 
   // ---------- 設定 (P5) ----------

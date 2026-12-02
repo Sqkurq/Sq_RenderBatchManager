@@ -2,6 +2,7 @@
 // ExtendScript 側は薄く保つ: 判断・計算はすべてパネル側で行い、ここは AE の読み書きだけ。
 // グローバル変数に AE オブジェクトや増え続ける配列を置かない (12-2章 #6)。
 // ES3 相当なので Array.prototype.indexOf / map / forEach、for...of、スプレッドは使わない。
+import { ns } from "../../shared/shared";
 import { run } from "./result";
 
 const STATUS_NAMES: [number, string][] = [];
@@ -18,6 +19,62 @@ const statusName = (s: number): string => {
   }
   for (let i = 0; i < STATUS_NAMES.length; i++) if (STATUS_NAMES[i][0] === s) return STATUS_NAMES[i][1];
   return "UNKNOWN";
+};
+
+// ---------- レンダリング通知 (定期確認をしないため) ----------
+// RenderQueueItem.onStatusChanged に関数を仕掛け、状態が変わるたびに CSXSEvent でパネルへ知らせる。
+// パネルはこの通知で「レンダリング中」「すべて終わった」を知り、レンダリング中は AE を呼ばない。
+// 保持するのはコンポ ID (数値) を閉じ込めた関数だけで、AE オブジェクトや配列は持たない (12-2章 #6)。
+const RENDER_EVENT = ns + ".rqstatus";
+let plugPlugLoaded = false;
+
+const loadPlugPlug = (): boolean => {
+  if (plugPlugLoaded) return true;
+  try {
+    // @ts-ignore ExternalObject は ExtendScript の組み込み
+    new ExternalObject("lib:PlugPlugExternalObject");
+    plugPlugLoaded = true;
+  } catch (e) {
+    plugPlugLoaded = false;
+  }
+  return plugPlugLoaded;
+};
+
+const dispatchRenderStatus = (compId: number): void => {
+  try {
+    if (!loadPlugPlug()) return;
+    const q = app.project.renderQueue;
+    let remaining = 0;
+    let status = "";
+    for (let i = 1; i <= q.numItems; i++) {
+      const it = q.item(i);
+      const s = it.status;
+      if (s === RQItemStatus.RENDERING || (s === RQItemStatus.QUEUED && it.render)) remaining++;
+      if (it.comp && it.comp.id === compId && (status === "" || s === RQItemStatus.RENDERING)) status = statusName(s);
+    }
+    // @ts-ignore CSXSEvent は PlugPlugExternalObject が用意する
+    const ev = new CSXSEvent();
+    ev.type = RENDER_EVENT;
+    ev.data = JSON.stringify({ compId: compId, status: status, remaining: remaining });
+    ev.dispatch();
+  } catch (e) {
+    // レンダリング中に例外を出さない
+  }
+};
+
+const makeStatusHandler = (compId: number) =>
+  function () {
+    dispatchRenderStatus(compId);
+  };
+
+/** アイテムに通知を仕掛ける (何度呼んでも置き換わるだけ。プロジェクトは変更しない) */
+const watchItem = (it: RenderQueueItem, compId: number): void => {
+  try {
+    // @ts-ignore 型定義にない場合がある
+    it.onStatusChanged = makeStatusHandler(compId);
+  } catch (e) {
+    // 仕掛けられなくても、更新ボタンとパネル操作で状態は読める
+  }
 };
 
 const SEQ_EXTS = ",png,exr,tif,tiff,tga,dpx,jpg,jpeg,psd,bmp,cin,sgi,rla,rpf,hdr,iff,pxr,";
@@ -104,6 +161,7 @@ export const rbmGetQueueSnapshot = (knownFolderIds: number[]): string =>
     for (let i = 1; i <= rq.numItems; i++) {
       const it = rq.item(i);
       const comp = it.comp;
+      if (!rendering) watchItem(it, comp.id);
       // 未知のフォルダだけ親へさかのぼって集める
       let f: FolderItem | null = comp.parentFolder;
       while (f && f.id !== rootId && !known[String(f.id)]) {
@@ -369,10 +427,30 @@ export const rbmGetSelectedComp = (): string =>
     };
   });
 
-/** レンダリング開始 (「レンダリング直前にフォルダを作る」設定のとき、フォルダを作ってから呼ぶ) */
-export const rbmStartRender = (): string =>
+/**
+ * プロジェクトパネルで選んだコンポ (なければアクティブなコンポ) をレンダーキューに入れる。
+ * レンダーキューを変更するので取り消しグループで囲む (12章)。設定 (出力先など) はパネルが続けて適用する。
+ */
+export const rbmAddSelectedComps = (): string =>
   run(() => {
-    if (app.project.renderQueue.rendering) throw new Error("すでにレンダリング中です");
-    app.project.renderQueue.render();
-    return true;
+    const out: { index: number; compId: number; name: string }[] = [];
+    if (!app.project) throw new Error("プロジェクトが開かれていません");
+    const q = app.project.renderQueue;
+    if (q.rendering) throw new Error("レンダリング中は追加できません");
+    const comps: CompItem[] = [];
+    const sel = app.project.selection;
+    for (let i = 0; i < sel.length; i++) if (sel[i] instanceof CompItem) comps.push(sel[i] as CompItem);
+    if (!comps.length && app.project.activeItem instanceof CompItem) comps.push(app.project.activeItem as CompItem);
+    if (!comps.length) return out;
+    app.beginUndoGroup("RBM: 選択コンポをキューに追加");
+    try {
+      for (let k = 0; k < comps.length; k++) {
+        const it = q.items.add(comps[k]);
+        watchItem(it, comps[k].id);
+        out.push({ index: q.numItems, compId: comps[k].id, name: comps[k].name });
+      }
+    } finally {
+      app.endUndoGroup();
+    }
+    return out;
   });

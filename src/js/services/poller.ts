@@ -1,10 +1,24 @@
-// ポーリング制御 (DESIGN.md 4章・12-2章)
+// AE の様子を見る仕組み (DESIGN.md 4章・12-2章)
+// 既定 (watchMode = manual): 一定間隔では見ない。次のときだけ 1 回見る
+//   - 起動時 / 更新ボタン / パネルにマウスが入った・パネルを選んだ・パネルが表示された (最短 1.5 秒おき)
+//   - レンダリングの通知 (AE の RenderQueueItem.onStatusChanged → CSXSEvent) で、すべて終わったとき
+//   レンダリング中は AE を一切呼ばない (呼ぶと AE 側で待たされて固まって見えるため)
+// watchMode = poll (旧方式):
 // - setInterval ではなく、呼び出しが終わってから次の setTimeout を仕掛ける (呼び出しが積み重ならない)
 // - 普段は指紋だけ取得し、変わったときだけ詳細を取る
 // - 前の呼び出しが終わるまで次を出さない
 // - タイマーとイベントは stop() で必ず解除する
 import { nextPollDelay } from "../core/queueDiff";
+import type { RenderStatusEvent } from "../host/HostAdapter";
 import type { Controller } from "./controller";
+
+/** パネル操作で読み直すときの最短間隔 */
+export const ACTIVITY_MIN_MS = 1500;
+/** 最後のアイテムが終わってから確認するまで */
+export const RENDER_END_DELAY_MS = 800;
+/** 途中で止まった (残りがあるのに次が始まらない) とみなすまで */
+export const RENDER_STALL_MS = 5000;
+const TERMINAL = ["DONE", "USER_STOPPED", "ERR_STOPPED"];
 
 export interface PollerEnv {
   setTimeout: (fn: () => void, ms: number) => unknown;
@@ -14,6 +28,8 @@ export interface PollerEnv {
   isVisible: () => boolean;
   /** 表示状態の変化を購読する。戻り値で解除 */
   onVisibilityChange: (fn: () => void) => () => void;
+  /** パネルにマウスが入った・パネルを選んだ。戻り値で解除 */
+  onActivity?: (fn: () => void) => () => void;
 }
 
 export const browserPollerEnv = (): PollerEnv => ({
@@ -36,6 +52,15 @@ export const browserPollerEnv = (): PollerEnv => ({
       cs?.removeEventListener(CEP_VISIBILITY_EVENT, onCep);
     };
   },
+  onActivity: (fn) => {
+    const h = () => fn();
+    window.addEventListener("focus", h);
+    document.documentElement.addEventListener("pointerenter", h);
+    return () => {
+      window.removeEventListener("focus", h);
+      document.documentElement.removeEventListener("pointerenter", h);
+    };
+  },
 });
 
 const CEP_VISIBILITY_EVENT = "com.adobe.csxs.events.WindowVisibilityChanged";
@@ -52,6 +77,10 @@ export class Poller {
   private lastCallMs = 0;
   private wasRendering = false;
   private lastAep: string | null | undefined = undefined;
+  private lastTickAt = -Infinity;
+  private renderTimer: unknown = null;
+  private unsubActivity: (() => void) | null = null;
+  private unsubRender: (() => void) | null = null;
   /** テスト・性能確認用 */
   ticks = 0;
   detailFetches = 0;
@@ -66,7 +95,12 @@ export class Poller {
     this.running = true;
     this.lastChangeAt = this.env.now();
     this.prevDelay = this.ctrl.config.pollIntervalMs;
-    this.unsubVisibility = this.env.onVisibilityChange(() => this.kick());
+    this.unsubVisibility = this.env.onVisibilityChange(() => {
+      // 手動モードは表示されたときだけ読む。一定間隔モードは間隔を計算し直す
+      if (!this.manual || this.env.isVisible()) this.kick();
+    });
+    this.unsubActivity = this.env.onActivity?.(() => this.kick()) ?? null;
+    this.unsubRender = this.ctrl.host.subscribeRenderStatus?.((e) => this.onRenderEvent(e)) ?? null;
     // 自動適用・間隔の設定が変わったら計算し直す
     let sig = this.configSig();
     this.unsubCtrl = this.ctrl.subscribe(() => {
@@ -80,12 +114,21 @@ export class Poller {
   }
 
   private unsubCtrl: (() => void) | null = null;
-  private configSig = () => `${this.ctrl.config.autoApply}:${this.ctrl.config.pollIntervalMs}`;
+  private configSig = () => `${this.ctrl.config.autoApply}:${this.ctrl.config.pollIntervalMs}:${this.ctrl.config.watchMode}`;
+  private get manual(): boolean {
+    return this.ctrl.config.watchMode !== "poll";
+  }
 
   stop(): void {
     this.running = false;
     if (this.timer !== null) this.env.clearTimeout(this.timer);
     this.timer = null;
+    if (this.renderTimer !== null) this.env.clearTimeout(this.renderTimer);
+    this.renderTimer = null;
+    this.unsubActivity?.();
+    this.unsubActivity = null;
+    this.unsubRender?.();
+    this.unsubRender = null;
     this.unsubVisibility?.();
     this.unsubVisibility = null;
     this.unsubCtrl?.();
@@ -103,11 +146,46 @@ export class Poller {
     return this.timer !== null;
   }
 
-  /** 表示状態や設定が変わったとき: すぐに 1 回確認し、間隔を計算し直す */
-  kick(): void {
+  /**
+   * すぐに 1 回確認する。
+   * force = 更新ボタン (間隔を空けずに読む)。afterRender = レンダリング終了の確認 (レンダリング中の印を無視する)
+   */
+  kick(opts: { force?: boolean; afterRender?: boolean } = {}): void {
     if (!this.running) return;
     if (this.inFlight) return;
+    if (this.ctrl.getState().project.rendering && !opts.afterRender) {
+      if (opts.force) this.ctrl.log.info("レンダリング中は AE を読みに行きません。終わると自動で更新します");
+      return;
+    }
+    if (this.manual && !opts.force && !opts.afterRender && this.env.now() - this.lastTickAt < ACTIVITY_MIN_MS) return;
     this.schedule(0);
+  }
+
+  /** 更新ボタン */
+  refreshNow(): void {
+    this.kick({ force: true });
+  }
+
+  /** AE からのレンダリング通知。AE は呼ばず、すべて終わったら 1 回だけ確認する */
+  onRenderEvent(e: RenderStatusEvent): void {
+    if (!this.running) return;
+    if (this.renderTimer !== null) this.env.clearTimeout(this.renderTimer);
+    this.renderTimer = null;
+    const terminal = TERMINAL.includes(e.status);
+    if (!terminal || e.remaining > 0) {
+      if (!this.wasRendering) {
+        this.wasRendering = true;
+        this.ctrl.onRenderingChanged(true);
+        this.ctrl.setPollState("rendering");
+      }
+    }
+    if (!terminal) return;
+    // 最後のアイテムが終わった → すぐ確認。残りがあるのに次が始まらない (中止など) → 少し待って確認
+    const delay = e.remaining === 0 ? RENDER_END_DELAY_MS : RENDER_STALL_MS;
+    this.renderTimer = this.env.setTimeout(() => {
+      this.renderTimer = null;
+      this.kick({ afterRender: true });
+    }, delay);
   }
 
   private schedule(ms: number): void {
@@ -121,6 +199,12 @@ export class Poller {
   private planNext(): void {
     if (!this.running) return;
     const cfg = this.ctrl.config;
+    if (this.manual) {
+      // 一定間隔では見ない。次のきっかけ (ボタン・パネル操作・レンダリング通知) を待つ
+      const ps = this.ctrl.getState().pollState;
+      if (ps !== "idle" && ps !== "rendering") this.ctrl.setPollState("idle");
+      return;
+    }
     const d = nextPollDelay({
       baseMs: cfg.pollIntervalMs,
       prevDelayMs: this.prevDelay,
@@ -147,6 +231,7 @@ export class Poller {
     }
     this.inFlight = true;
     this.ticks++;
+    this.lastTickAt = this.env.now();
     try {
       const t0 = this.env.now();
       const r = await this.ctrl.host.getFingerprint();
@@ -169,6 +254,13 @@ export class Poller {
         if (!this.wasRendering) this.ctrl.onRenderingChanged(true);
         this.wasRendering = true;
         this.ctrl.setPollState("rendering");
+        // 手動モード: 通知が来なかった場合の保険として、少し後にもう 1 回だけ確かめる
+        if (this.manual && this.renderTimer === null) {
+          this.renderTimer = this.env.setTimeout(() => {
+            this.renderTimer = null;
+            this.kick({ afterRender: true });
+          }, RENDER_STALL_MS);
+        }
         return;
       }
       const renderEnded = this.wasRendering;
@@ -176,7 +268,7 @@ export class Poller {
         this.wasRendering = false;
         this.ctrl.onRenderingChanged(false);
       }
-      this.ctrl.setPollState(this.env.isVisible() ? "active" : "background");
+      if (!this.manual) this.ctrl.setPollState(this.env.isVisible() ? "active" : "background");
 
       if (fp.fp === this.lastFp && !renderEnded) return; // 変化なし: 差分処理をしない
       this.lastFp = fp.fp;

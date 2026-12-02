@@ -107,6 +107,7 @@ describe("衝突時の繰り上げ", () => {
   const exists = (v: number) => existing.has(v);
   it("なければ ok", () => expect(resolveConflict("warn", 3, exists)).toEqual({ action: "ok", version: 3 }));
   it("warn は保留", () => expect(resolveConflict("warn", 4, exists)).toEqual({ action: "hold", version: 4 }));
+  it("ask も適用時は保留 (パネルで確認する)", () => expect(resolveConflict("ask", 4, exists)).toEqual({ action: "hold", version: 4 }));
   it("overwrite はそのまま", () => expect(resolveConflict("overwrite", 4, exists)).toEqual({ action: "overwrite", version: 4 }));
   it("bump は空いている番号まで", () => expect(resolveConflict("bump", 4, exists)).toEqual({ action: "bump", version: 6 }));
   it("bump で空きがなければ保留", () => expect(resolveConflict("bump", 1, () => true, 3)).toEqual({ action: "hold", version: 1 }));

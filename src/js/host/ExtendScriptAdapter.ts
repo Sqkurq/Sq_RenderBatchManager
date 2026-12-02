@@ -1,5 +1,6 @@
 // HostAdapter の ExtendScript (CEP) 版
 import type { ProjectInfo } from "../core/types";
+import { csi } from "../lib/utils/bolt";
 import { callHostData } from "./evalHost";
 import type {
   CommentChange,
@@ -11,8 +12,10 @@ import type {
   ItemApplyResult,
   RawQueueSnapshot,
   RenderFlagChange,
+  RenderStatusEvent,
   Timed,
 } from "./HostAdapter";
+import { RENDER_STATUS_EVENT } from "./HostAdapter";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
@@ -52,8 +55,21 @@ export class ExtendScriptAdapter implements HostAdapter {
   async getSelectedComp(): Promise<CompInfo | null> {
     return (await callHostData<CompInfo | null>("rbmGetSelectedComp")).data;
   }
-  async startRender(): Promise<void> {
-    await callHostData<boolean>("rbmStartRender");
+  async addSelectedComps(): Promise<{ index: number; compId: number; name: string }[]> {
+    return (await callHostData<{ index: number; compId: number; name: string }[]>("rbmAddSelectedComps")).data;
+  }
+  /** ExtendScript の onStatusChanged が送る CSXSEvent を受け取る (AE を呼ばない) */
+  subscribeRenderStatus(cb: (e: RenderStatusEvent) => void): () => void {
+    const handler = (ev: { data?: unknown }) => {
+      try {
+        const d = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data;
+        if (d && typeof d.compId === "number") cb({ compId: d.compId, status: String(d.status), remaining: Number(d.remaining) || 0 });
+      } catch {
+        /* 壊れた通知は無視する */
+      }
+    };
+    csi.addEventListener(RENDER_STATUS_EVENT, handler as never, undefined);
+    return () => csi.removeEventListener(RENDER_STATUS_EVENT, handler as never, undefined);
   }
   async revealInExplorer(path: string): Promise<void> {
     // エクスプローラーの起動は Node で行う (AE のスレッドを使わない)

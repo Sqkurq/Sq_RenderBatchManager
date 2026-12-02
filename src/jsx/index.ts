@@ -12,7 +12,7 @@ import {
   rbmListTemplates,
   rbmPing,
   rbmSetRenderFlags,
-  rbmStartRender,
+  rbmAddSelectedComps,
 } from "./aeft/queue";
 import { rbmGetCompComments, rbmSetCompComments } from "./aeft/comment";
 
@@ -28,7 +28,7 @@ const api = {
   rbmApplyItems: rbmApplyItems,
   rbmSetRenderFlags: rbmSetRenderFlags,
   rbmGetSelectedComp: rbmGetSelectedComp,
-  rbmStartRender: rbmStartRender,
+  rbmAddSelectedComps: rbmAddSelectedComps,
   rbmGetCompComments: rbmGetCompComments,
   rbmSetCompComments: rbmSetCompComments,
 };

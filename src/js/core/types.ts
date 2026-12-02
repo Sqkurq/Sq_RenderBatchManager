@@ -58,7 +58,10 @@ export type VersionMode = "comment" | "folderScan" | "projectFile";
 export type BumpOn = "renderDone" | "apply";
 export type FpsFormat = "decimal" | "int" | "p" | "nodot";
 export type SpacesMode = "keep" | "underscore" | "remove";
-export type ConflictMode = "warn" | "bump" | "overwrite";
+/** ask = パネルで確認する (上書き・番号を上げる・保留を選ぶ)。warn = 確認せず保留 */
+export type ConflictMode = "ask" | "warn" | "bump" | "overwrite";
+/** manual = ボタン・パネル操作・レンダリング通知のときだけ AE を見る。poll = 一定間隔で見る (旧方式) */
+export type WatchMode = "manual" | "poll";
 
 export interface CustomTokenFixed {
   name: string;
@@ -148,6 +151,7 @@ export interface RbmConfig {
   naming: NamingSettings;
   conflict: ConflictMode;
   autoApply: boolean;
+  watchMode: WatchMode;
   pollIntervalMs: number;
   defaultPreset: string;
   presets: Preset[];

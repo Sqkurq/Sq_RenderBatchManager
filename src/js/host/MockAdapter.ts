@@ -12,6 +12,7 @@ import type {
   RawQueueItem,
   RawQueueSnapshot,
   RenderFlagChange,
+  RenderStatusEvent,
   Timed,
 } from "./HostAdapter";
 
@@ -74,9 +75,25 @@ export class MockAdapter implements HostAdapter {
   enqueue(comp: MockComp): void {
     this.items.push({ comp, status: "NEEDS_OUTPUT", render: true, oms: [{ path: "", template: "Lossless" }], rsTemplate: "Best Settings" });
   }
-  /** レンダリングをまねる。対象のアイテムを DONE (または中止) にする */
+  /** レンダリングをまねる。対象のアイテムを DONE (または中止) にし、AE と同じようにアイテムごとに通知する */
   renderAll(result: "DONE" | "USER_STOPPED" = "DONE"): void {
-    for (const it of this.items) if (it.render && it.status === "QUEUED") it.status = result;
+    const targets = this.items.filter((it) => it.render && it.status === "QUEUED");
+    targets.forEach((it, i) => {
+      it.status = "RENDERING";
+      this.emit({ compId: it.comp.id, status: "RENDERING", remaining: targets.length - i });
+      it.status = result;
+      this.emit({ compId: it.comp.id, status: result, remaining: targets.length - i - 1 });
+    });
+  }
+  /** プロジェクトパネルで選んでいるコンポ (ID) */
+  selection: number[] = [];
+  private renderListeners = new Set<(e: RenderStatusEvent) => void>();
+  private emit(e: RenderStatusEvent): void {
+    for (const l of this.renderListeners) l(e);
+  }
+  subscribeRenderStatus(cb: (e: RenderStatusEvent) => void): () => void {
+    this.renderListeners.add(cb);
+    return () => this.renderListeners.delete(cb);
   }
 
   private folderId(path: string[]): number {
@@ -206,8 +223,16 @@ export class MockAdapter implements HostAdapter {
     if (!c) return null;
     return { compId: c.id, compName: c.name, folders: c.folders, comment: c.comment, width: c.width, height: c.height, frameRate: c.frameRate, duration: c.duration, timeSpanStart: 0, timeSpanDuration: c.duration };
   }
-  async startRender(): Promise<void> {
-    this.renderAll("DONE");
+  async addSelectedComps(): Promise<{ index: number; compId: number; name: string }[]> {
+    this.undoGroups++;
+    const out: { index: number; compId: number; name: string }[] = [];
+    for (const id of this.selection) {
+      const c = this.comps.find((x) => x.id === id);
+      if (!c) continue;
+      this.enqueue(c);
+      out.push({ index: this.items.length, compId: c.id, name: c.name });
+    }
+    return out;
   }
   async revealInExplorer(): Promise<void> {}
 }

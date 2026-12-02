@@ -42,7 +42,7 @@ const expected = [
   "rbmApplyItems",
   "rbmSetRenderFlags",
   "rbmGetSelectedComp",
-  "rbmStartRender",
+  "rbmAddSelectedComps",
   "rbmGetCompComments",
   "rbmSetCompComments",
 ];

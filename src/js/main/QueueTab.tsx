@@ -117,7 +117,7 @@ export const QueueTab = () => {
         <span className="muted">{rows.length} 件</span>
         {st.project.rendering && <span className="warn-text">{t("rendering")}</span>}
         <span className="grow" />
-        <button className="mini" onClick={() => void c.refresh()} disabled={st.busy || !st.connected} title={t("refresh")}>
+        <button className="mini" onClick={() => c.requestRefresh()} disabled={st.busy || !st.connected} title={t("refresh")}>
           ↻
         </button>
       </div>
@@ -142,13 +142,9 @@ export const QueueTab = () => {
           <button disabled={!st.connected} onClick={() => void c.openOutputFolder()}>
             {t("openFolder")}
           </button>
-          {cfg.output.createFolders === "beforeRender" ? (
-            <button disabled={disabled} onClick={() => void c.startRender()} title="出力フォルダを作ってからレンダリングを開始します">
-              {t("startRender")}
-            </button>
-          ) : (
-            <span />
-          )}
+          <button disabled={disabled} onClick={() => void c.addSelected()} title="プロジェクトパネルで選んだコンポをレンダーキューに入れて設定します">
+            ＋ 選択コンポを追加
+          </button>
         </div>
       </div>
     </div>

@@ -210,17 +210,7 @@ export const SettingsTab = () => {
               onChange={(compSubfolder) => setO({ compSubfolder })}
             />
           </Field>
-          <Field label="フォルダ作成">
-            <Select
-              value={o.createFolders}
-              options={[
-                { value: "onApply", label: "ルール適用時に作る" },
-                { value: "beforeRender", label: "レンダリング直前に作る" },
-              ]}
-              onChange={(createFolders) => setO({ createFolders })}
-            />
-          </Field>
-          {o.createFolders === "beforeRender" && <div className="hint warn-text">キュータブの「レンダリング開始」から書き出してください (AE のレンダリングボタンではフォルダが作られません)</div>}
+          <div className="hint">出力フォルダは適用したときに作ります</div>
           <div className={`preview${out.errors.length ? " bad" : ""}`} title={out.preview}>
             出力例 ({p.comp.compName}): {out.errors.length ? out.errors.map((e) => e.message).join(" / ") : out.preview}
           </div>
@@ -336,14 +326,32 @@ export const SettingsTab = () => {
           <Field label="自動適用">
             <Toggle checked={config.autoApply} onChange={(autoApply) => update({ ...config, autoApply })} label="キューに入ったアイテムへ自動で適用" />
           </Field>
-          <Field label="ポーリング間隔" hint="ミリ秒 (500〜60000)。既定 1500">
-            <NumberInput value={config.pollIntervalMs} min={500} max={60000} step={100} onChange={(pollIntervalMs) => update({ ...config, pollIntervalMs })} />
+          <Field label="AE の確認">
+            <Select
+              value={config.watchMode}
+              options={[
+                { value: "manual", label: "操作したときだけ (推奨)" },
+                { value: "poll", label: "一定間隔で確認" },
+              ]}
+              onChange={(watchMode) => update({ ...config, watchMode })}
+            />
           </Field>
+          <div className="hint">
+            {config.watchMode === "manual"
+              ? "更新ボタン・パネルにマウスを乗せたとき・レンダリングが終わったときだけ AE を見ます。長時間開いていても AE に負担をかけません"
+              : "一定間隔で AE を見ます。レンダリング中は見ません"}
+          </div>
+          {config.watchMode === "poll" && (
+            <Field label="確認の間隔" hint="ミリ秒 (500〜60000)。既定 1500">
+              <NumberInput value={config.pollIntervalMs} min={500} max={60000} step={100} onChange={(pollIntervalMs) => update({ ...config, pollIntervalMs })} />
+            </Field>
+          )}
           <Field label="同名ファイル">
             <Select
               value={config.conflict}
               options={[
-                { value: "warn", label: "警告して保留" },
+                { value: "ask", label: "確認する (上書き・番号を上げる・保留)" },
+                { value: "warn", label: "確認せず保留" },
                 { value: "bump", label: "空いている番号まで上げる" },
                 { value: "overwrite", label: "上書き" },
               ]}

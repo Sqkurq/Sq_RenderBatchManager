@@ -108,6 +108,17 @@ export interface Timed<T> {
   roundTripMs: number;
 }
 
+/** AE のレンダリング通知 (RenderQueueItem.onStatusChanged から CSXSEvent で届く) */
+export interface RenderStatusEvent {
+  compId: number;
+  status: string;
+  /** まだ書き出していない (レンダリング中・待ち) アイテムの数 */
+  remaining: number;
+}
+
+/** CSXSEvent の種類 (ExtendScript 側と合わせる) */
+export const RENDER_STATUS_EVENT = "com.sq.renderbatchmanager.rqstatus";
+
 export interface HostAdapter {
   readonly kind: "extendscript" | "mock";
   getProjectInfo(): Promise<ProjectInfo>;
@@ -121,6 +132,9 @@ export interface HostAdapter {
   setCompComments(changes: CommentChange[], undoName: string): Promise<CommentChangeResult[]>;
   setRenderFlags(changes: RenderFlagChange[]): Promise<boolean[]>;
   getSelectedComp(): Promise<CompInfo | null>;
-  startRender(): Promise<void>;
+  /** プロジェクトパネルで選んだコンポ (なければアクティブなコンポ) をレンダーキューに入れる。1 つの取り消し単位 */
+  addSelectedComps(): Promise<{ index: number; compId: number; name: string }[]>;
+  /** レンダリング通知を購読する。戻り値で解除 */
+  subscribeRenderStatus?(cb: (e: RenderStatusEvent) => void): () => void;
   revealInExplorer(path: string): Promise<void>;
 }

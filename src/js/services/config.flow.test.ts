@@ -60,7 +60,7 @@ describe("設定の保存", () => {
     expect(s.ctrl.config.conflict).toBe("overwrite");
     await s.ctrl.onProjectChanged("E:\\CM_B\\CM_B_v001.aep", true);
     expect(s.ctrl.getState().loaded.source).toBe("common");
-    expect(s.ctrl.config.conflict).toBe("warn");
+    expect(s.ctrl.config.conflict).toBe("ask");
   });
 
   it("未保存のプロジェクトは設定ファイルを作らない", async () => {

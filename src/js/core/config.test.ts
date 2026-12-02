@@ -31,7 +31,8 @@ describe("既定値", () => {
     expect(DEFAULT_CONFIG.version.bumpOn).toBe("renderDone");
     expect(DEFAULT_CONFIG.naming.fileName).toBe("{comp}_{version}");
     expect(DEFAULT_CONFIG.naming.sequenceSuffix).toBe("_[####]");
-    expect(DEFAULT_CONFIG.conflict).toBe("warn");
+    expect(DEFAULT_CONFIG.conflict).toBe("ask");
+    expect(DEFAULT_CONFIG.watchMode).toBe("manual");
     expect(DEFAULT_CONFIG.pollIntervalMs).toBe(1500);
   });
   it("既定値はそのままスキーマを通る", () => expect(mergeConfig().errors).toEqual([]));
@@ -114,7 +115,7 @@ describe("読み込み", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain("output.mirrorHierarchy");
   });
-  it("列挙値の誤り", () => expect(parseConfigLayer({ schemaVersion: 1, conflict: "ask" }).ok).toBe(false));
+  it("列挙値の誤り", () => expect(parseConfigLayer({ schemaVersion: 1, conflict: "nope" }).ok).toBe(false));
   it("カスタムトークンの種類の誤り", () =>
     expect(parseConfigLayer({ schemaVersion: 1, naming: { customTokens: [{ name: "a", type: "magic" }] } }).ok).toBe(false));
   it("新しすぎる schemaVersion はエラー", () => {

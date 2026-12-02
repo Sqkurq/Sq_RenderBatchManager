@@ -45,6 +45,7 @@ export const showcaseMock = (): MockAdapter => {
 
 const showcaseConfig = (base: RbmConfig): RbmConfig => ({
   ...base,
+  conflict: "warn",
   naming: {
     ...base.naming,
     fileName: "{project}_{comp}_{version}",

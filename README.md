@@ -10,13 +10,6 @@ After Effects 2025 (v25) / Windows 専用の CEP パネル拡張。レンダー�
 
 <p>
   <img src="docs/images/queue.png" width="240" alt="キュー: 状態アイコン・コンポ名・バージョンの一覧。行を開くと出力先とバージョン操作">
-  <img src="docs/images/settings-basic.png" width="240" alt="設定の基本: 出力ルート、AE の階層、ファイル名、同名ファイル">
-  <img src="docs/images/presets.png" width="240" alt="プリセット: レンダリング設定と複数の出力モジュール、ライブプレビュー">
-</p>
-<p>
-  <img src="docs/images/settings-1.png" width="240" alt="設定の詳細 (前半): 保存先、出力先、バージョン、命名">
-  <img src="docs/images/settings-2.png" width="240" alt="設定の詳細 (後半): 変換表、カスタムトークン、動作">
-  <img src="docs/images/log.png" width="240" alt="ログ: 適用・バージョン変更・警告・エラーの履歴">
 </p>
 
 - **キュー**: プロジェクトパネルでコンポを選んで「＋ 選択コンポを追加」を押すと、レンダーキューに入れて出力先・ファイル名・テンプレート・バージョンを設定する。状態はアイコンで表示 (✓ 完了 / ● 適用済 / ⚠ 同名ファイル / ✕ エラー / ○ 未適用)。行の右端でバージョンを −/+ (番号をクリックで直接入力)。行をクリックすると出力先などの詳細が開く (複数同時に開ける)
